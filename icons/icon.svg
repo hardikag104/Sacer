@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <radialGradient id="bgGlow1" cx="35%" cy="32%" r="65%">
+      <stop offset="0%" stop-color="#9d6bff" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#3b1d7a" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#080612" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="bgGlow2" cx="72%" cy="74%" r="55%">
+      <stop offset="0%" stop-color="#e879f9" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#080612" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sacerGrad" x1="18%" y1="82%" x2="86%" y2="14%">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="48%" stop-color="#9d6bff"/>
+      <stop offset="100%" stop-color="#e879f9"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#9d6bff" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#e879f9" stop-opacity="0.55"/>
+    </linearGradient>
+    <radialGradient id="orbGrad" cx="38%" cy="32%" r="68%">
+      <stop offset="0%" stop-color="#f5f3ff"/>
+      <stop offset="35%" stop-color="#e879f9"/>
+      <stop offset="100%" stop-color="#9d6bff"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <mask id="crescentMask">
+      <rect width="512" height="512" fill="#000"/>
+      <circle cx="256" cy="256" r="126" fill="#fff"/>
+      <circle cx="288" cy="230" r="98" fill="#000"/>
+    </mask>
+  </defs>
+
+  <!-- Deep space rounded base -->
+  <rect width="512" height="512" rx="112" fill="#080612"/>
+  <rect width="512" height="512" rx="112" fill="url(#bgGlow1)"/>
+  <rect width="512" height="512" rx="112" fill="url(#bgGlow2)"/>
+  <rect x="2" y="2" width="508" height="508" rx="110" fill="none" stroke="rgba(196,165,255,0.16)" stroke-width="2"/>
+
+  <!-- Concentric outer circle -->
+  <circle cx="256" cy="256" r="158" fill="none" stroke="url(#ringGrad)" stroke-width="5"/>
+  <circle cx="256" cy="256" r="138" fill="none" stroke="#c4b5fd" stroke-opacity="0.12" stroke-width="1.5"/>
+
+  <!-- Glowing violet-to-orchid crescent -->
+  <g filter="url(#glow)">
+    <rect x="110" y="110" width="292" height="292" fill="url(#sacerGrad)" mask="url(#crescentMask)"/>
+    <!-- Inner luminous circle -->
+    <circle cx="290" cy="228" r="34" fill="url(#orbGrad)"/>
+  </g>
+</svg>
