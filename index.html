@@ -90,5 +90,34 @@
   </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <!-- PIN Lock Screen -->
+  <div id="pinLockScreen" class="pin-lock-screen" aria-hidden="true" style="display:none;">
+    <div class="pin-lock-inner">
+      <div class="pin-lock-logo">SACER</div>
+      <div class="pin-lock-subtitle" id="pinLockSubtitle">Enter your PIN</div>
+      <div class="pin-dots" id="pinDots">
+        <span class="pin-dot" id="pd0"></span>
+        <span class="pin-dot" id="pd1"></span>
+        <span class="pin-dot" id="pd2"></span>
+        <span class="pin-dot" id="pd3"></span>
+      </div>
+      <div class="pin-error" id="pinError"></div>
+      <div class="pin-pad">
+        <button type="button" class="pin-key" data-digit="1">1</button>
+        <button type="button" class="pin-key" data-digit="2">2</button>
+        <button type="button" class="pin-key" data-digit="3">3</button>
+        <button type="button" class="pin-key" data-digit="4">4</button>
+        <button type="button" class="pin-key" data-digit="5">5</button>
+        <button type="button" class="pin-key" data-digit="6">6</button>
+        <button type="button" class="pin-key" data-digit="7">7</button>
+        <button type="button" class="pin-key" data-digit="8">8</button>
+        <button type="button" class="pin-key" data-digit="9">9</button>
+        <button type="button" class="pin-key pin-key-forgot" id="pinForgotBtn">Forgot?</button>
+        <button type="button" class="pin-key" data-digit="0">0</button>
+        <button type="button" class="pin-key pin-key-del" id="pinDelBtn">⌫</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>

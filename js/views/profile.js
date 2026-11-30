@@ -333,12 +333,21 @@
         <div class="profile-badges">
           ${relation ? `<span class="pf-badge pf-badge-rel">${esc(relation)}</span>` : ''}
           <span class="pf-badge pf-badge-cat">${esc(category)}</span>
+          ${person.phone ? `<a href="tel:${esc(person.phone)}" class="pf-badge pf-badge-rel" style="text-decoration:none;" aria-label="Call ${esc(person.name)}">${icon('phone', 12)} ${esc(person.phone)}</a>` : ''}
         </div>
 
         ${(bdayPill || annivPill) ? `
           <div class="profile-badges pf-dates">
             ${bdayPill}
             ${annivPill}
+          </div>
+        ` : ''}
+
+        ${person.phone ? `
+          <div class="profile-badges" style="margin-top:6px;">
+            <button type="button" class="pf-badge" id="pfVcardBtn" style="border-color:rgba(157,107,255,0.4);background:rgba(157,107,255,0.12);color:var(--text);cursor:pointer;" aria-label="Save ${esc(person.name)} to phone contacts">
+              ${icon('download', 12)} Save to Contacts
+            </button>
           </div>
         ` : ''}
       </div>
@@ -374,6 +383,20 @@
     if (!heroWrap) return;
     const avatarBtn = heroWrap.querySelector('#pfAvatarBtn');
     const photoInput = heroWrap.querySelector('#pfPhotoInput');
+    const vcardBtn = heroWrap.querySelector('#pfVcardBtn');
+
+    if (vcardBtn && currentPerson && currentPerson.phone) {
+      vcardBtn.addEventListener('click', () => {
+        try {
+          const vcf = Sacer.utils.generateVCard(currentPerson);
+          Sacer.utils.downloadFile(`${currentPerson.name}.vcf`, vcf, 'text/vcard;charset=utf-8');
+          Sacer.utils.toast('Contact file downloaded — tap it to save to Contacts');
+        } catch (_) {
+          Sacer.utils.toast('Could not generate contact file');
+        }
+      });
+    }
+
     if (!avatarBtn || !photoInput) return;
 
     const triggerPick = () => {

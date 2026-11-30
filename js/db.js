@@ -169,6 +169,7 @@
       category: rawCat || 'Friend',
       birthday: typeof raw.birthday === 'string' ? raw.birthday.trim() : '',
       anniversary: typeof raw.anniversary === 'string' ? raw.anniversary.trim() : '',
+      phone: typeof raw.phone === 'string' ? raw.phone.trim() : '',
       photo: typeof raw.photo === 'string' && raw.photo ? raw.photo : null,
       bio: typeof raw.bio === 'string' ? raw.bio : '',
       memories: normalizeMemories(raw.memories),

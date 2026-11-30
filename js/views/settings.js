@@ -354,6 +354,23 @@
             Private by design — no accounts, no servers, no network calls.
           </p>
         </section>
+
+        <section class="glass-card" style="padding:16px;margin-bottom:16px;">
+          <div style="font-size:0.78rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;">
+            Security
+          </div>
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <button type="button" class="btn btn-ghost" id="settingsChangePinBtn">
+              ${icon('lock')} Change PIN
+            </button>
+            <button type="button" class="btn btn-ghost" id="settingsRemovePinBtn">
+              ${icon('trash')} Remove PIN Protection
+            </button>
+          </div>
+          <p style="margin:10px 0 0;font-size:0.78rem;color:var(--muted);line-height:1.45;">
+            Your PIN is hashed and stored only on this device. Auto-locks after 5 minutes.
+          </p>
+        </section>
       </div>
     `;
 
@@ -477,6 +494,36 @@
       Sacer.utils.toast('Sample circle loaded ✓');
       await render(container);
     });
+
+    // Change PIN
+    const changePinBtn = container.querySelector('#settingsChangePinBtn');
+    if (changePinBtn) {
+      changePinBtn.addEventListener('click', () => {
+        if (typeof window._sacerShowPinSetup === 'function') {
+          window._sacerShowPinSetup();
+        } else {
+          Sacer.utils.toast('Reload the app to change PIN');
+        }
+      });
+    }
+
+    // Remove PIN
+    const removePinBtn = container.querySelector('#settingsRemovePinBtn');
+    if (removePinBtn) {
+      removePinBtn.addEventListener('click', async () => {
+        const ok = await Sacer.ui.confirmDialog({
+          title: 'Remove PIN?',
+          message: 'Anyone with access to this device will be able to open Sacer without a PIN.',
+          confirmText: 'Remove PIN',
+          cancelText: 'Keep PIN',
+          danger: true
+        });
+        if (!ok) return;
+        localStorage.removeItem('sacer_pin_hash');
+        localStorage.removeItem('sacer_pin_set');
+        Sacer.utils.toast('PIN removed — Sacer is now unlocked');
+      });
+    }
 
     // Clear All Data (double confirmDialog danger: true)
     container.querySelector('#settingsClearBtn').addEventListener('click', async () => {

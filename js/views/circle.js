@@ -537,6 +537,18 @@
         </div>
 
         <div class="form-field">
+          <label class="form-label" for="personPhoneInput">Phone Number</label>
+          <input
+            type="tel"
+            id="personPhoneInput"
+            class="form-control"
+            placeholder="e.g. +91 98765 43210"
+            maxlength="20"
+            value="${esc(isEdit ? (existingPerson.phone || '') : '')}"
+          />
+        </div>
+
+        <div class="form-field">
           <label class="form-label" for="personBioInput">About / First impression</label>
           <textarea
             id="personBioInput"
@@ -571,6 +583,7 @@
         const birthdayInput = bodyEl.querySelector('#personBirthdayInput');
         const anniversaryInput = bodyEl.querySelector('#personAnniversaryInput');
         const bioInput = bodyEl.querySelector('#personBioInput');
+        const phoneInput = bodyEl.querySelector('#personPhoneInput');
         const cancelBtn = bodyEl.querySelector('#personCancelBtn');
         const saveBtn = bodyEl.querySelector('#personSaveBtn');
 
@@ -659,9 +672,17 @@
               anniversary: anniversaryInput.value || '',
               bio: bioInput.value.trim(),
               photo: currentPhoto || null,
+              phone: phoneInput ? phoneInput.value.trim() : (existingPerson?.phone || ''),
             };
 
             const saved = await Sacer.db.savePerson(personToSave);
+            // If phone number entered and new person, offer vCard download
+            if (!isEdit && saved.phone) {
+              try {
+                const vcf = Sacer.utils.generateVCard(saved);
+                Sacer.utils.downloadFile(`${saved.name}.vcf`, vcf, 'text/vcard;charset=utf-8');
+              } catch (_) {}
+            }
             if (!isEdit) {
               if (searchQuery) searchQuery = '';
               if (activeCategory !== 'All' && saved.category !== activeCategory) {

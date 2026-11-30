@@ -326,6 +326,31 @@
     return copied;
   }
 
+  function downloadFile(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function generateVCard(person) {
+    const lines = [
+      'BEGIN:VCARD',
+      'VERSION:3.0',
+      `FN:${(person.name || '').replace(/[\\n\\r]/g, '')}`,
+    ];
+    if (person.phone) lines.push(`TEL;TYPE=CELL:${person.phone.replace(/[\\n\\r]/g, '')}`);
+    if (person.birthday) lines.push(`BDAY:${person.birthday.replace(/-/g, '')}`);
+    if (person.relation) lines.push(`TITLE:${person.relation.replace(/[\\n\\r]/g, '')}`);
+    lines.push('END:VCARD');
+    return lines.join('\r\n');
+  }
+
   function debounce(fn, ms = 350) {
     let timer = null;
     const delay = Number(ms) >= 0 ? Number(ms) : 350;
@@ -363,6 +388,8 @@
     compressImage,
     copyText,
     toast,
-    debounce
+    debounce,
+    downloadFile,
+    generateVCard
   };
 })(typeof window !== 'undefined' ? window : globalThis);

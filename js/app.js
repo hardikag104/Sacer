@@ -488,6 +488,7 @@
 
   window.Sacer.ui = ui;
   window.Sacer.pwa = pwa;
+  window._sacerShowPinSetup = () => showLockScreen('setup');
 
   /* ─────────────────────────────────────────
      SHEET DRAG-TO-DISMISS GESTURE
@@ -667,6 +668,250 @@
     }
   }
 
+  /* ─────────────────────────────────────────
+     PIN LOCK & AUTO-BACKUP
+     ───────────────────────────────────────── */
+
+  const PIN_KEY = 'sacer_pin_hash';
+  const PIN_SET_KEY = 'sacer_pin_set';
+  const BACKUP_DATE_KEY = 'sacer_last_backup_date';
+  const AUTO_LOCK_MS = 5 * 60 * 1000; // 5 minutes
+  let pinLockTimer = null;
+  let pinUnlocked = false;
+
+  async function sha256(str) {
+    const buf = new TextEncoder().encode(str);
+    const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+    return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  function isPinSet() {
+    return localStorage.getItem(PIN_SET_KEY) === '1';
+  }
+
+  async function verifyPin(pin) {
+    const stored = localStorage.getItem(PIN_KEY);
+    if (!stored) return false;
+    const hash = await sha256(pin);
+    return hash === stored;
+  }
+
+  async function savePin(pin) {
+    const hash = await sha256(pin);
+    localStorage.setItem(PIN_KEY, hash);
+    localStorage.setItem(PIN_SET_KEY, '1');
+  }
+
+  function clearPin() {
+    localStorage.removeItem(PIN_KEY);
+    localStorage.removeItem(PIN_SET_KEY);
+  }
+
+  function showLockScreen(mode = 'unlock') {
+    const screen = el('pinLockScreen');
+    if (!screen) return;
+    screen.style.display = 'flex';
+    screen.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+
+    const subtitle = el('pinLockSubtitle');
+    if (subtitle) subtitle.textContent = mode === 'setup' ? 'Set a 4-digit PIN' : 'Enter your PIN';
+
+    let enteredPin = '';
+    let confirmPin = '';
+    let stage = mode === 'setup' ? 'enter' : 'verify'; // 'enter' | 'confirm' | 'verify'
+
+    const updateDots = () => {
+      for (let i = 0; i < 4; i++) {
+        const dot = el(`pd${i}`);
+        if (dot) dot.classList.toggle('filled', i < enteredPin.length);
+      }
+    };
+
+    const showError = (msg) => {
+      const errEl = el('pinError');
+      if (errEl) errEl.textContent = msg;
+      const dots = el('pinDots');
+      if (dots) {
+        dots.classList.remove('shake');
+        void dots.offsetWidth;
+        dots.classList.add('shake');
+      }
+    };
+
+    const clearError = () => {
+      const errEl = el('pinError');
+      if (errEl) errEl.textContent = '';
+    };
+
+    const handleDigit = async (d) => {
+      if (enteredPin.length >= 4) return;
+      enteredPin += d;
+      updateDots();
+      clearError();
+
+      if (enteredPin.length === 4) {
+        await new Promise(r => setTimeout(r, 120));
+
+        if (stage === 'verify') {
+          const ok = await verifyPin(enteredPin);
+          if (ok) {
+            hideLockScreen();
+            startAutoLockTimer();
+            await runPostUnlock();
+          } else {
+            showError('Incorrect PIN. Try again.');
+            enteredPin = '';
+            updateDots();
+          }
+        } else if (stage === 'enter') {
+          confirmPin = enteredPin;
+          enteredPin = '';
+          stage = 'confirm';
+          if (subtitle) subtitle.textContent = 'Confirm your PIN';
+          updateDots();
+        } else if (stage === 'confirm') {
+          if (enteredPin === confirmPin) {
+            await savePin(enteredPin);
+            hideLockScreen();
+            startAutoLockTimer();
+            window.Sacer?.utils?.toast?.('PIN set — Sacer is now protected 🔒');
+            await runPostUnlock();
+          } else {
+            showError('PINs do not match. Try again.');
+            enteredPin = '';
+            confirmPin = '';
+            stage = 'enter';
+            if (subtitle) subtitle.textContent = 'Set a 4-digit PIN';
+            updateDots();
+          }
+        }
+      }
+    };
+
+    const handleDel = () => {
+      if (enteredPin.length > 0) {
+        enteredPin = enteredPin.slice(0, -1);
+        updateDots();
+        clearError();
+      }
+    };
+
+    // Wire pad
+    screen.querySelectorAll('.pin-key[data-digit]').forEach(btn => {
+      btn.onclick = () => handleDigit(btn.dataset.digit);
+    });
+    const delBtn = el('pinDelBtn');
+    if (delBtn) delBtn.onclick = handleDel;
+
+    const forgotBtn = el('pinForgotBtn');
+    if (forgotBtn && mode === 'unlock') {
+      forgotBtn.onclick = async () => {
+        const ok = await ui.confirmDialog({
+          title: 'Forgot PIN?',
+          message: 'You can reset your PIN, but this will keep your existing data intact.\n\nAfter resetting, set a new PIN on next open.',
+          confirmText: 'Reset PIN',
+          cancelText: 'Cancel',
+          danger: false
+        });
+        if (ok) {
+          clearPin();
+          hideLockScreen();
+          window.Sacer?.utils?.toast?.('PIN reset — set a new one on next open');
+          await runPostUnlock();
+        }
+      };
+    } else if (forgotBtn) {
+      forgotBtn.style.visibility = 'hidden';
+    }
+  }
+
+  function hideLockScreen() {
+    const screen = el('pinLockScreen');
+    if (!screen) return;
+    screen.style.display = 'none';
+    screen.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    pinUnlocked = true;
+  }
+
+  function startAutoLockTimer() {
+    clearTimeout(pinLockTimer);
+    pinLockTimer = setTimeout(() => {
+      if (isPinSet()) {
+        pinUnlocked = false;
+        showLockScreen('unlock');
+      }
+    }, AUTO_LOCK_MS);
+  }
+
+  // Reset auto-lock timer on any user interaction
+  ['touchstart', 'mousedown', 'keydown', 'scroll', 'click'].forEach(evt => {
+    document.addEventListener(evt, () => {
+      if (pinUnlocked && isPinSet()) startAutoLockTimer();
+    }, { passive: true });
+  });
+
+  // Lock when app goes to background
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearTimeout(pinLockTimer);
+    } else if (isPinSet() && pinUnlocked) {
+      // Coming back after being hidden — start short timer
+      pinLockTimer = setTimeout(() => {
+        if (isPinSet()) {
+          pinUnlocked = false;
+          showLockScreen('unlock');
+        }
+      }, 0); // Lock immediately on return if was hidden
+    } else if (isPinSet() && !pinUnlocked) {
+      showLockScreen('unlock');
+    }
+  });
+
+  async function runPostUnlock() {
+    await ui.navigate('circle');
+    await ui.updateReminderBadge();
+    await checkDailyAutoBackup();
+  }
+
+  async function initPinLock() {
+    if (!isPinSet()) {
+      // First time — ask to set PIN
+      showLockScreen('setup');
+    } else {
+      showLockScreen('unlock');
+    }
+  }
+
+  /* ─────────────────────────────────────────
+     DAILY AUTO-BACKUP
+     ───────────────────────────────────────── */
+
+  async function checkDailyAutoBackup() {
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const lastBackup = localStorage.getItem(BACKUP_DATE_KEY) || '';
+      if (lastBackup === today) return; // already backed up today
+
+      const people = await window.Sacer?.db?.getAllPeople?.() || [];
+      if (people.length === 0) return; // nothing to backup
+
+      const payload = await window.Sacer?.db?.exportAll?.();
+      if (!payload) return;
+
+      const utils = window.Sacer?.utils;
+      const filename = `sacer-backup-${today}.json`;
+      if (utils && utils.downloadFile) {
+        utils.downloadFile(filename, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+        localStorage.setItem(BACKUP_DATE_KEY, today);
+        utils.toast?.('Daily backup saved to Downloads ✓');
+      }
+    } catch (_) {
+      // Never block app startup for backup errors
+    }
+  }
+
   function hydrateChromeIcons() {
     document.querySelectorAll('[data-nav-icon]').forEach((node) => {
       const iconName = node.getAttribute('data-nav-icon');
@@ -699,8 +944,8 @@
       window.Sacer?.utils?.toast?.('Could not open local storage');
     }
 
-    await ui.navigate('circle');
-    await ui.updateReminderBadge();
+    // --- PIN LOCK ---
+    await initPinLock();
 
     setTimeout(() => {
       try {
