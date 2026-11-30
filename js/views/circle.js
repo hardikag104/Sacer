@@ -260,16 +260,20 @@
     gridWrap.innerHTML = `
       <div class="bento-grid">
         ${filtered.map((p) => {
-          const badge = getCardBadge(p);
+          const badge = getCardBadge(p) || `<span class="bday-pill">${esc(p.category || 'Friend')}</span>`;
           const subtitle = p.relation || p.category || 'Friend';
           return `
             <div class="person-card" role="button" tabindex="0" data-person-id="${esc(p.id)}">
-              ${badge}
-              <div class="avatar-ring">
-                ${buildAvatarMarkup(p.name, p.photo)}
+              <div class="person-card-top">
+                <div class="avatar-ring">
+                  ${buildAvatarMarkup(p.name, p.photo)}
+                </div>
+                ${badge}
               </div>
-              <div class="person-name">${esc(p.name)}</div>
-              <div class="person-relation">${esc(subtitle)}</div>
+              <div class="person-card-info">
+                <div class="person-name">${esc(p.name)}</div>
+                <div class="person-relation">${esc(subtitle)}</div>
+              </div>
             </div>
           `;
         }).join('')}
@@ -297,19 +301,31 @@
     if (!cachedUpcoming.length) return '';
     const top = cachedUpcoming[0];
     const { iconName, headline, timing } = formatBannerItem(top);
-    const extraCount = cachedUpcoming.length - 1;
+    const person = top.personId ? cachedPeople.find((p) => p.id === top.personId) : null;
+    const eyebrow =
+      top.kind === 'birthday' ? 'Birthday Soon' :
+      top.kind === 'anniversary' ? 'Anniversary Soon' : 'Upcoming Reminder';
+    const latestMem = person && Array.isArray(person.memories) && person.memories[0]?.text
+      ? `"${person.memories[0].text}"`
+      : (person?.bio || headline);
 
     return `
       <div class="reminder-banner" id="circleUpcomingBanner" role="button" tabindex="0"
            data-person-id="${esc(top.personId || '')}">
-        <div class="reminder-banner-icon">${icon(iconName)}</div>
-        <div class="reminder-banner-text">
-          <span>${esc(headline)}</span>
-          <span class="reminder-banner-when">— ${esc(timing)}</span>
+        <div class="spotlight-head">
+          <span class="spotlight-eyebrow">${esc(eyebrow)}</span>
+          <span class="spotlight-when">${esc(timing)}</span>
         </div>
-        ${extraCount > 0
-          ? `<button type="button" class="reminder-banner-more" id="circleBannerMoreBtn">+${extraCount} more</button>`
-          : `<span class="reminder-banner-arrow">${icon('chevronRight')}</span>`}
+        <div class="spotlight-body">
+          ${person
+            ? `<div class="spotlight-avatar">${buildAvatarMarkup(person.name, person.photo)}</div>`
+            : `<div class="reminder-banner-icon">${icon(iconName)}</div>`}
+          <div class="spotlight-info">
+            <div class="spotlight-name">${esc(person ? person.name : headline)}</div>
+            <div class="spotlight-quote">${esc(latestMem)}</div>
+          </div>
+          <span class="reminder-banner-arrow">${icon('chevronRight')}</span>
+        </div>
       </div>
     `;
   }
