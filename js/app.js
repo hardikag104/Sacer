@@ -674,10 +674,31 @@
 
   const PIN_KEY = 'sacer_pin_hash';
   const PIN_SET_KEY = 'sacer_pin_set';
+  const LAST_UNLOCK_KEY = 'sacer_last_unlock_ts';
   const BACKUP_DATE_KEY = 'sacer_last_backup_date';
-  const AUTO_LOCK_MS = 5 * 60 * 1000; // 5 minutes
+  const AUTO_LOCK_MS = 5 * 60 * 1000; // 5 minutes idle
+  const UNLOCK_GRACE_MS = 60 * 1000; // 1 minute grace after unlock/close
   let pinLockTimer = null;
   let pinUnlocked = false;
+  let lastUnlockWrite = 0;
+
+  function recordUnlockActivity(force = false) {
+    const now = Date.now();
+    if (!force && now - lastUnlockWrite < 5000) return;
+    lastUnlockWrite = now;
+    try {
+      localStorage.setItem(LAST_UNLOCK_KEY, String(now));
+    } catch (_) {}
+  }
+
+  function isWithinUnlockGrace() {
+    try {
+      const ts = Number(localStorage.getItem(LAST_UNLOCK_KEY) || 0);
+      return ts > 0 && (Date.now() - ts) < UNLOCK_GRACE_MS;
+    } catch (_) {
+      return false;
+    }
+  }
 
   async function sha256(str) {
     const buf = new TextEncoder().encode(str);
@@ -705,6 +726,7 @@
   function clearPin() {
     localStorage.removeItem(PIN_KEY);
     localStorage.removeItem(PIN_SET_KEY);
+    localStorage.removeItem(LAST_UNLOCK_KEY);
   }
 
   function showLockScreen(mode = 'unlock') {
@@ -743,6 +765,9 @@
       const errEl = el('pinError');
       if (errEl) errEl.textContent = '';
     };
+
+    updateDots();
+    clearError();
 
     const handleDigit = async (d) => {
       if (enteredPin.length >= 4) return;
@@ -805,24 +830,28 @@
     if (delBtn) delBtn.onclick = handleDel;
 
     const forgotBtn = el('pinForgotBtn');
-    if (forgotBtn && mode === 'unlock') {
-      forgotBtn.onclick = async () => {
-        const ok = await ui.confirmDialog({
-          title: 'Forgot PIN?',
-          message: 'You can reset your PIN, but this will keep your existing data intact.\n\nAfter resetting, set a new PIN on next open.',
-          confirmText: 'Reset PIN',
-          cancelText: 'Cancel',
-          danger: false
-        });
-        if (ok) {
-          clearPin();
-          hideLockScreen();
-          window.Sacer?.utils?.toast?.('PIN reset — set a new one on next open');
-          await runPostUnlock();
-        }
-      };
-    } else if (forgotBtn) {
-      forgotBtn.style.visibility = 'hidden';
+    if (forgotBtn) {
+      if (mode === 'unlock') {
+        forgotBtn.style.visibility = 'visible';
+        forgotBtn.onclick = async () => {
+          const ok = await ui.confirmDialog({
+            title: 'Forgot PIN?',
+            message: 'You can reset your PIN, and your existing Circle data will stay intact.\n\nSet a new PIN next time you open Sacer.',
+            confirmText: 'Reset PIN',
+            cancelText: 'Cancel',
+            danger: false
+          });
+          if (ok) {
+            clearPin();
+            hideLockScreen();
+            window.Sacer?.utils?.toast?.('PIN reset — set a new one on next open');
+            await runPostUnlock();
+          }
+        };
+      } else {
+        forgotBtn.style.visibility = 'hidden';
+        forgotBtn.onclick = null;
+      }
     }
   }
 
@@ -831,8 +860,9 @@
     if (!screen) return;
     screen.style.display = 'none';
     screen.setAttribute('aria-hidden', 'true');
-    document.body.style.overflow = '';
+    syncBodyLock();
     pinUnlocked = true;
+    recordUnlockActivity(true);
   }
 
   function startAutoLockTimer() {
@@ -845,27 +875,39 @@
     }, AUTO_LOCK_MS);
   }
 
-  // Reset auto-lock timer on any user interaction
+  // Reset auto-lock timer & grace timestamp on any user interaction
   ['touchstart', 'mousedown', 'keydown', 'scroll', 'click'].forEach(evt => {
     document.addEventListener(evt, () => {
-      if (pinUnlocked && isPinSet()) startAutoLockTimer();
+      if (pinUnlocked && isPinSet()) {
+        startAutoLockTimer();
+        recordUnlockActivity(false);
+      }
     }, { passive: true });
   });
 
-  // Lock when app goes to background
+  // Record timestamp when leaving/closing; only re-lock if past the 1-min grace period
+  window.addEventListener('pagehide', () => {
+    if (pinUnlocked && isPinSet()) {
+      recordUnlockActivity(true);
+    }
+  });
+
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       clearTimeout(pinLockTimer);
-    } else if (isPinSet() && pinUnlocked) {
-      // Coming back after being hidden — start short timer
-      pinLockTimer = setTimeout(() => {
-        if (isPinSet()) {
-          pinUnlocked = false;
-          showLockScreen('unlock');
-        }
-      }, 0); // Lock immediately on return if was hidden
-    } else if (isPinSet() && !pinUnlocked) {
-      showLockScreen('unlock');
+      if (pinUnlocked && isPinSet()) {
+        recordUnlockActivity(true);
+      }
+    } else if (isPinSet()) {
+      if (pinUnlocked && isWithinUnlockGrace()) {
+        startAutoLockTimer();
+      } else if (isWithinUnlockGrace()) {
+        hideLockScreen();
+        startAutoLockTimer();
+      } else {
+        pinUnlocked = false;
+        showLockScreen('unlock');
+      }
     }
   });
 
@@ -877,11 +919,111 @@
 
   async function initPinLock() {
     if (!isPinSet()) {
-      // First time — ask to set PIN
       showLockScreen('setup');
+    } else if (isWithinUnlockGrace()) {
+      hideLockScreen();
+      startAutoLockTimer();
+      await runPostUnlock();
     } else {
       showLockScreen('unlock');
     }
+  }
+
+  /* ─────────────────────────────────────────
+     BACK BUTTON NAVIGATION & EXIT PROMPT
+     ───────────────────────────────────────── */
+
+  function setupBackNavigation() {
+    if (!window.history || typeof window.history.pushState !== 'function') return;
+
+    let allowExit = false;
+    let exitPromptOpen = false;
+
+    const pushGuard = () => {
+      if (allowExit) return;
+      if (!window.history.state || !window.history.state.sacerGuard) {
+        try {
+          window.history.pushState({ sacerGuard: true }, '');
+        } catch (_) {}
+      }
+    };
+
+    try {
+      window.history.replaceState({ sacerBase: true }, '');
+      window.history.pushState({ sacerGuard: true }, '');
+    } catch (_) {}
+
+    window.addEventListener('popstate', async () => {
+      if (allowExit) return;
+
+      // 1. If a confirmation dialog is open, cancel it
+      if (el('dialogBackdrop')?.classList.contains('open')) {
+        if (typeof activeDialogResolver === 'function') {
+          activeDialogResolver(false);
+        }
+        pushGuard();
+        return;
+      }
+
+      // 2. If lock screen is visible, keep user on lock screen
+      const lockScreen = el('pinLockScreen');
+      if (lockScreen && lockScreen.style.display !== 'none') {
+        pushGuard();
+        return;
+      }
+
+      // 3. Close lightbox -> bottomSheet -> profileOverlay in order
+      if (el('lightbox')?.classList.contains('open')) {
+        ui.closeLightbox();
+        pushGuard();
+        return;
+      }
+      if (el('bottomSheet')?.classList.contains('open')) {
+        ui.closeSheet();
+        pushGuard();
+        return;
+      }
+      if (el('profileOverlay')?.classList.contains('open')) {
+        window.Sacer?.views?.profile?.close?.();
+        pushGuard();
+        return;
+      }
+
+      // 4. If not on home page ('circle'), navigate to home page first
+      if (ui.currentView !== 'circle') {
+        await ui.navigate('circle');
+        pushGuard();
+        return;
+      }
+
+      // 5. Already on home page: ask before exiting
+      if (exitPromptOpen) {
+        pushGuard();
+        return;
+      }
+      exitPromptOpen = true;
+      const shouldExit = await ui.confirmDialog({
+        title: 'Exit Sacer?',
+        message: 'Are you sure you want to close Sacer?',
+        confirmText: 'Exit',
+        cancelText: 'Stay',
+        danger: false
+      });
+      exitPromptOpen = false;
+
+      if (shouldExit) {
+        if (pinUnlocked && isPinSet()) {
+          recordUnlockActivity(true);
+        }
+        allowExit = true;
+        window.history.back();
+        setTimeout(() => {
+          try { window.close(); } catch (_) {}
+        }, 120);
+      } else {
+        pushGuard();
+      }
+    });
   }
 
   /* ─────────────────────────────────────────
@@ -935,6 +1077,7 @@
     hydrateChromeIcons();
     setupSheetInteractions();
     setupGlobalListeners();
+    setupBackNavigation();
 
     pwa.registerSW();
 

@@ -1265,7 +1265,7 @@ body {
 .dialog-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 110;
+  z-index: 10000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1326,7 +1326,7 @@ body {
   position: fixed;
   left: 50%;
   top: calc(16px + env(safe-area-inset-top));
-  z-index: 130;
+  z-index: 10010;
   max-width: min(90vw, 400px);
   padding: 10px 18px;
   border-radius: 999px;
