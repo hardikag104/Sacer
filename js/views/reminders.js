@@ -427,18 +427,74 @@
     `;
   }
 
-  function renderReminderCard(item) {
-    const urgencyClass = item.done
-      ? 'done'
-      : item.daysLeft <= 0
-        ? 'today'
-        : item.daysLeft <= 7
-          ? 'soon'
-          : 'later';
+  const SHORT_MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 
+  function formatTileSubDate(dateStr) {
+    const dt = parseISO(dateStr);
+    if (!dt) return '';
+    return `${SHORT_MONTHS[dt.getMonth()]} ${dt.getDate()}`;
+  }
+
+  function getDayTile(daysLeft, dateStr, done) {
+    if (done) {
+      return {
+        primary: 'DONE',
+        secondary: formatTileSubDate(dateStr) || '✓',
+        bg: 'rgba(52, 211, 153, 0.14)',
+        border: 'rgba(52, 211, 153, 0.35)',
+        color: 'var(--success)'
+      };
+    }
+    if (daysLeft < 0) {
+      return {
+        primary: `${Math.abs(daysLeft)}D`,
+        secondary: 'LATE',
+        bg: 'rgba(251, 113, 133, 0.14)',
+        border: 'var(--danger)',
+        color: 'var(--danger)'
+      };
+    }
+    if (daysLeft === 0) {
+      return {
+        primary: 'TODAY',
+        secondary: formatTileSubDate(dateStr),
+        bg: 'var(--pink-soft)',
+        border: 'var(--pink)',
+        color: 'var(--pink)'
+      };
+    }
+    if (daysLeft <= 7) {
+      return {
+        primary: `${daysLeft}D`,
+        secondary: formatTileSubDate(dateStr),
+        bg: 'var(--accent-soft)',
+        border: 'var(--border-strong)',
+        color: 'var(--accent-bright)'
+      };
+    }
+    return {
+      primary: `${daysLeft}D`,
+      secondary: formatTileSubDate(dateStr),
+      bg: 'var(--glass-soft)',
+      border: 'var(--border)',
+      color: 'var(--text-sec)'
+    };
+  }
+
+  function renderDayTileHtml(tile) {
+    return `
+      <div style="width:52px;min-height:48px;padding:4px 3px;border-radius:12px;background:${tile.bg};border:1px solid ${tile.border};color:${tile.color};display:flex;flex-direction:column;align-items:center;justify-content:center;flex-shrink:0;line-height:1.1;font-variant-numeric:tabular-nums;text-align:center;">
+        <span style="font-size:0.74rem;font-weight:800;letter-spacing:0.04em;">${esc(tile.primary)}</span>
+        ${tile.secondary ? `<span style="font-size:0.6rem;font-weight:600;opacity:0.86;margin-top:2px;letter-spacing:0.03em;">${esc(tile.secondary)}</span>` : ''}
+      </div>
+    `;
+  }
+
+  function renderReminderCard(item) {
     const countdown = formatCountdown(item.daysLeft);
     const fmtDate = Sacer.utils.fmtDate ? Sacer.utils.fmtDate(item.dateStr) : item.dateStr;
     const repeatLabel = !item.isAuto ? formatRepeatLabel(item.repeat) : '';
+    const tileHtml = renderDayTileHtml(getDayTile(item.daysLeft, item.dateStr, item.done));
 
     if (item.isAuto) {
       const kindIcon = item.kind === 'birthday' ? icon('cake') : icon('ring');
@@ -446,20 +502,23 @@
       return `
         <article class="reminder-card" data-auto-person="${esc(item.personId)}" tabindex="0" role="button" style="cursor:pointer;">
           <div style="display:flex;align-items:center;gap:12px;width:100%;">
-            <span class="urgency-dot ${urgencyClass}" aria-hidden="true"></span>
+            ${tileHtml}
             <div style="width:36px;height:36px;border-radius:12px;background:var(--pink-soft);color:var(--pink);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
               ${kindIcon}
             </div>
             <div style="flex:1;min-width:0;">
-              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <span style="font-weight:600;font-size:0.95rem;color:var(--text);">${esc(item.title)}</span>
-                <span class="pill" style="padding:2px 8px;font-size:0.72rem;">${esc(kindLabel)}</span>
               </div>
-              <div style="font-size:0.8rem;color:var(--muted);margin-top:3px;">
-                ${esc(countdown)} · ${esc(fmtDate)}${item.sub ? ` · ${esc(item.sub)}` : ''}
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px;">
+                <span class="pill" style="padding:2px 8px;font-size:0.7rem;">${esc(kindLabel)}</span>
+                <span class="pill" style="padding:2px 8px;font-size:0.7rem;">↻ Yearly</span>
+                <span style="font-size:0.78rem;color:var(--muted);">
+                  ${esc(countdown)} · ${esc(fmtDate)}${item.sub ? ` · ${esc(item.sub)}` : ''}
+                </span>
               </div>
             </div>
-            <span style="color:var(--muted);display:flex;align-items:center;">${icon('chevronRight')}</span>
+            <span style="color:var(--muted);display:flex;align-items:center;flex-shrink:0;">${icon('chevronRight')}</span>
           </div>
         </article>
       `;
@@ -467,46 +526,53 @@
 
     const checkIcon = item.done ? icon('check') : '';
     const checkStyle = item.done
-      ? 'background:var(--success);border-color:var(--success);color:#080612;'
+      ? 'background:var(--success);border-color:var(--success);color:#062318;'
       : 'background:transparent;border-color:var(--border-strong);color:transparent;';
 
     return `
-      <article class="reminder-card" style="${item.done ? 'opacity:0.65;' : ''}">
-        <div style="display:flex;align-items:flex-start;gap:12px;width:100%;">
+      <article class="reminder-card" style="${item.done ? 'opacity:0.68;' : ''}">
+        <div style="display:flex;align-items:center;gap:11px;width:100%;">
           <button
             type="button"
             class="rem-check-btn"
             data-toggle-id="${esc(item.id)}"
             data-occ-date="${esc(item.dateStr)}"
             aria-label="${item.done ? 'Mark reminder active' : 'Mark reminder done'}"
-            style="width:24px;height:24px;margin-top:2px;border-radius:50%;border:2px solid;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;padding:0;transition:all 0.2s;${checkStyle}"
+            style="width:24px;height:24px;border-radius:50%;border:2px solid;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:pointer;padding:0;transition:all 0.2s;${checkStyle}"
           >${checkIcon}</button>
 
+          ${tileHtml}
+
           <div style="flex:1;min-width:0;">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              <span class="urgency-dot ${urgencyClass}" style="width:7px;height:7px;" aria-hidden="true"></span>
-              <span style="font-weight:600;font-size:0.95rem;color:var(--text);${item.done ? 'text-decoration:line-through;' : ''}">${esc(item.title)}</span>
-              ${repeatLabel ? `<span class="pill" style="padding:2px 8px;font-size:0.72rem;">${esc(repeatLabel)}</span>` : ''}
+            <div style="font-weight:600;font-size:0.95rem;color:var(--text);line-height:1.3;${item.done ? 'text-decoration:line-through;' : ''}">
+              ${esc(item.title)}
             </div>
 
-            <div style="font-size:0.8rem;color:${item.daysLeft < 0 && !item.done ? 'var(--danger)' : 'var(--text-sec)'};margin-top:4px;">
+            <div style="font-size:0.78rem;color:${item.daysLeft < 0 && !item.done ? 'var(--danger)' : 'var(--text-sec)'};margin-top:3px;">
               ${esc(countdown)} · ${esc(fmtDate)}${item.time ? ` · ${esc(formatTime12(item.time))}` : ''}
             </div>
 
-            ${item.personId && item.personName ? `
-              <div style="margin-top:6px;">
-                <button type="button" class="pill" data-open-person="${esc(item.personId)}" style="padding:3px 10px;font-size:0.74rem;cursor:pointer;">
-                  ${esc(item.personName)}
-                </button>
+            ${(repeatLabel || (item.personId && item.personName)) ? `
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;">
+                ${item.personId && item.personName ? `
+                  <button type="button" class="pill" data-open-person="${esc(item.personId)}" style="padding:2px 9px;font-size:0.72rem;cursor:pointer;">
+                    ${esc(item.personName)}
+                  </button>
+                ` : ''}
+                ${repeatLabel ? `
+                  <span class="pill" style="padding:2px 8px;font-size:0.72rem;background:var(--accent-soft);border-color:var(--border-strong);color:var(--accent-bright);">
+                    ↻ ${esc(repeatLabel)}
+                  </span>
+                ` : ''}
               </div>
             ` : ''}
 
-            ${item.note ? `<p style="margin:6px 0 0;font-size:0.82rem;color:var(--muted);line-height:1.4;">${esc(item.note)}</p>` : ''}
+            ${item.note ? `<p style="margin:6px 0 0;font-size:0.8rem;color:var(--muted);line-height:1.4;">${esc(item.note)}</p>` : ''}
           </div>
 
-          <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+          <div style="display:flex;align-items:center;gap:2px;flex-shrink:0;">
             <button type="button" class="icon-btn" data-edit-rem="${esc(item.id)}" aria-label="Edit reminder">${icon('edit')}</button>
-            <button type="button" class="icon-btn" data-del-rem="${esc(item.id)}" aria-label="Delete reminder" style="color:var(--danger);">${icon('trash')}</button>
+            <button type="button" class="icon-btn danger" data-del-rem="${esc(item.id)}" aria-label="Delete reminder" style="color:var(--danger);">${icon('trash')}</button>
           </div>
         </div>
       </article>
@@ -519,9 +585,9 @@
     if (collapsible) {
       return `
         <details style="margin-top:18px;">
-          <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;padding:6px 4px;font-size:0.8rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);">
+          <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;padding:6px 4px;font-size:0.78rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);">
             <span>${esc(title)} (${list.length})</span>
-            <span style="font-size:0.75rem;">Tap to expand</span>
+            <span style="font-size:0.74rem;font-weight:500;">Tap to expand</span>
           </summary>
           <div style="display:flex;flex-direction:column;gap:10px;margin-top:8px;">
             ${cardsHtml}
@@ -533,7 +599,7 @@
     return `
       <section style="margin-top:16px;">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:0 4px 8px;">
-          <h2 style="margin:0;font-size:0.8rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:${muted ? 'var(--muted)' : 'var(--text-sec)'};">
+          <h2 style="margin:0;font-size:0.78rem;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:${muted ? 'var(--muted)' : 'var(--text-sec)'};">
             ${esc(title)} · ${list.length}
           </h2>
         </div>
@@ -554,35 +620,42 @@
     const allItems = buildAllItems(people, reminders);
     const dueTodayOrOverdue = allItems.filter((i) => !i.done && i.daysLeft <= 0);
     const thisWeek = allItems.filter((i) => !i.done && i.daysLeft >= 1 && i.daysLeft <= 7);
-    const upcoming = allItems.filter((i) => !i.done && i.daysLeft > 7);
+    const later = allItems.filter((i) => !i.done && i.daysLeft > 7);
     const completed = allItems.filter((i) => i.done);
 
     const hasAny = allItems.length > 0;
+    const hasActive = dueTodayOrOverdue.length > 0 || thisWeek.length > 0 || later.length > 0;
 
     container.innerHTML = `
       <div class="reminders-view">
         ${renderNotificationCard()}
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;padding:0 2px;">
-          <span style="font-size:0.82rem;color:var(--muted);">
-            Auto birthdays & anniversaries (next 60d) + custom reminders
+          <span style="font-size:0.8rem;color:var(--muted);">
+            Birthdays, anniversaries &amp; custom reminders
           </span>
-          <button type="button" class="btn btn-primary btn-sm" id="remNewTopBtn">${icon('plus')} Add</button>
+          <button type="button" class="btn btn-primary btn-sm" id="remNewTopBtn">${icon('plus')} Add Reminder</button>
         </div>
 
         ${hasAny ? `
-          ${renderSection('Due Today / Overdue', dueTodayOrOverdue)}
+          ${hasActive ? '' : `
+            <div class="glass-card" style="padding:16px;margin-top:12px;text-align:center;">
+              <div style="font-weight:600;font-size:0.95rem;color:var(--text);">All caught up</div>
+              <div style="font-size:0.82rem;color:var(--muted);margin-top:4px;">No upcoming reminders right now.</div>
+            </div>
+          `}
+          ${renderSection('Due / Today', dueTodayOrOverdue)}
           ${renderSection('This Week', thisWeek)}
-          ${renderSection('Upcoming', upcoming)}
+          ${renderSection('Later', later)}
           ${renderSection('Completed', completed, { muted: true, collapsible: true })}
         ` : `
           <div class="empty-state">
             <div class="empty-icon">${icon('bell')}</div>
             <div style="font-weight:600;font-size:1rem;color:var(--text);">No reminders yet</div>
             <p style="margin:6px 0 16px;font-size:0.85rem;color:var(--muted);">
-              Birthdays & anniversaries from your Circle appear here automatically, or add your own custom reminders.
+              Birthdays &amp; anniversaries from your Circle appear here automatically, or add your own custom reminders.
             </p>
-            <button type="button" class="btn btn-primary btn-sm" id="remEmptyAddBtn">${icon('plus')} New Reminder</button>
+            <button type="button" class="btn btn-primary btn-sm" id="remEmptyAddBtn">${icon('plus')} Add Reminder</button>
           </div>
         `}
       </div>

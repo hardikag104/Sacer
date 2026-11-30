@@ -10,6 +10,283 @@
     return typeof ic === 'function' ? ic() : ic;
   }
 
+  const THEME_SWATCHES = [
+    { name: 'Purple', hue: 262 },
+    { name: 'Rose', hue: 330 },
+    { name: 'Emerald', hue: 158 },
+    { name: 'Amber', hue: 38 },
+    { name: 'Cobalt', hue: 215 },
+    { name: 'Coral', hue: 8 }
+  ];
+
+  function ensureStyles() {
+    if (typeof document === 'undefined' || !document.head) return;
+    if (document.getElementById('sacer-settings-styles')) return;
+
+    const style = document.createElement('style');
+    style.id = 'sacer-settings-styles';
+    style.textContent = `
+      .settings-mode-toggle {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      .settings-mode-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 12px;
+        border-radius: var(--radius-sm, 12px);
+        border: 1px solid var(--border);
+        background: var(--glass-soft);
+        color: var(--text-sec);
+        font: inherit;
+        font-size: 0.86rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+      }
+      .settings-mode-btn.active {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+        color: var(--text);
+      }
+      .settings-hue-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
+        font-size: 0.84rem;
+        color: var(--text-sec);
+      }
+      .settings-hue-val {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.8rem;
+        color: var(--accent-bright);
+        font-weight: 600;
+      }
+      .settings-hue-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 12px;
+        border-radius: 999px;
+        background: linear-gradient(to right,
+          hsl(0, 90%, 60%),
+          hsl(60, 90%, 60%),
+          hsl(120, 90%, 60%),
+          hsl(180, 90%, 60%),
+          hsl(240, 90%, 60%),
+          hsl(300, 90%, 60%),
+          hsl(360, 90%, 60%)
+        );
+        outline: none;
+        cursor: pointer;
+        margin-bottom: 14px;
+      }
+      .settings-hue-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #ffffff;
+        border: 3px solid var(--accent);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+        cursor: pointer;
+      }
+      .settings-hue-slider::-moz-range-thumb {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: #ffffff;
+        border: 3px solid var(--accent);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+        cursor: pointer;
+      }
+      .settings-swatches {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .settings-swatch-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 10px;
+        border-radius: var(--radius-sm, 12px);
+        border: 1px solid var(--border);
+        background: var(--glass-soft);
+        color: var(--text-sec);
+        font: inherit;
+        font-size: 0.8rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+      }
+      .settings-swatch-btn.active {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--text);
+      }
+      .settings-swatch-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+      }
+      .settings-groups-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 12px;
+      }
+      .settings-group-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px 6px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--glass-soft);
+        color: var(--text);
+        font-size: 0.82rem;
+        font-weight: 500;
+      }
+      .settings-group-del {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        border: none;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        padding: 0;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+      .settings-group-del:hover {
+        background: rgba(251, 113, 133, 0.16);
+        color: var(--danger);
+      }
+      .settings-group-del svg {
+        width: 13px;
+        height: 13px;
+      }
+      .settings-group-add {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .settings-group-add .form-control {
+        flex: 1;
+        min-width: 0;
+      }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function getSavedTheme() {
+    let mode = 'dark';
+    let hue = 262;
+    try {
+      mode = localStorage.getItem('sacer_theme_mode') === 'light' ? 'light' : 'dark';
+      const rawHue = Number(localStorage.getItem('sacer_theme_hue'));
+      if (Number.isFinite(rawHue)) {
+        hue = Math.max(0, Math.min(360, Math.round(rawHue)));
+      }
+    } catch (_) {}
+    return { mode, hue };
+  }
+
+  function renderAppearanceSection() {
+    const { mode, hue } = getSavedTheme();
+    return `
+      <section class="glass-card" style="padding:16px;margin-bottom:16px;">
+        <div style="display:flex;align-items:center;gap:8px;font-size:0.78rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);margin-bottom:12px;">
+          ${icon('palette')} <span>Appearance & Themes</span>
+        </div>
+
+        <div class="settings-mode-toggle" role="group" aria-label="Theme mode">
+          <button type="button" class="settings-mode-btn${mode === 'dark' ? ' active' : ''}" data-theme-mode="dark">
+            ${icon('moon')} <span>Dark</span>
+          </button>
+          <button type="button" class="settings-mode-btn${mode === 'light' ? ' active' : ''}" data-theme-mode="light">
+            ${icon('sun')} <span>Light</span>
+          </button>
+        </div>
+
+        <div class="settings-hue-head">
+          <span>Accent Hue</span>
+          <span class="settings-hue-val" id="settingsHueVal">${hue}°</span>
+        </div>
+        <input
+          type="range"
+          id="settingsHueSlider"
+          class="settings-hue-slider"
+          min="0"
+          max="360"
+          value="${hue}"
+          aria-label="Accent hue spectrum"
+        />
+
+        <div class="settings-swatches" id="settingsThemeSwatches">
+          ${THEME_SWATCHES.map((s) => `
+            <button type="button" class="settings-swatch-btn${s.hue === hue ? ' active' : ''}" data-swatch-hue="${s.hue}">
+              <span class="settings-swatch-dot" style="background:hsl(${s.hue}, 85%, 60%);"></span>
+              <span>${esc(s.name)}</span>
+            </button>
+          `).join('')}
+        </div>
+      </section>
+    `;
+  }
+
+  function renderGroupsSection(groups) {
+    return `
+      <section class="glass-card" style="padding:16px;margin-bottom:16px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <span style="font-size:0.78rem;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);">
+            Circle Groups
+          </span>
+          <span style="font-size:0.78rem;color:var(--text-sec);">
+            ${groups.length} ${groups.length === 1 ? 'group' : 'groups'}
+          </span>
+        </div>
+
+        <div class="settings-groups-list" id="settingsGroupsList">
+          ${groups.map((g) => `
+            <span class="settings-group-chip">
+              <span>${esc(g)}</span>
+              <button type="button" class="settings-group-del" data-remove-group="${esc(g)}" aria-label="Remove ${esc(g)}" title="Remove group">
+                ${icon('close')}
+              </button>
+            </span>
+          `).join('')}
+        </div>
+
+        <form class="settings-group-add" id="settingsAddGroupForm">
+          <input
+            type="text"
+            id="settingsNewGroupInput"
+            class="form-control"
+            maxlength="32"
+            placeholder="New group name (e.g. Gym, College)"
+            aria-label="New group name"
+          />
+          <button type="submit" class="btn btn-primary btn-sm">
+            ${icon('plus')} Add
+          </button>
+        </form>
+      </section>
+    `;
+  }
+
   function esc(str) {
     return Sacer.utils && Sacer.utils.esc ? Sacer.utils.esc(str) : String(str ?? '')
       .replace(/&/g, '&amp;')
@@ -292,14 +569,18 @@
 
   async function render(container) {
     if (!container) return;
-    const [people, reminders] = await Promise.all([
+    ensureStyles();
+    const [people, reminders, groups] = await Promise.all([
       Sacer.db.getAllPeople(),
-      Sacer.db.getAllReminders()
+      Sacer.db.getAllReminders(),
+      typeof Sacer.db.getGroups === 'function' ? Sacer.db.getGroups() : Promise.resolve([])
     ]);
 
     container.innerHTML = `
       <div class="settings-view">
         ${renderInstallCard()}
+        ${renderAppearanceSection()}
+        ${renderGroupsSection(groups)}
         ${renderNotificationsSection()}
 
         <section class="glass-card" style="padding:16px;margin-bottom:16px;">
@@ -373,6 +654,94 @@
         </section>
       </div>
     `;
+
+    // Appearance & Themes
+    const hueSlider = container.querySelector('#settingsHueSlider');
+    const hueValEl = container.querySelector('#settingsHueVal');
+    const modeButtons = container.querySelectorAll('[data-theme-mode]');
+    const swatchButtons = container.querySelectorAll('[data-swatch-hue]');
+
+    const applyAndPersistTheme = (nextMode, nextHue) => {
+      const applied = Sacer.ui && typeof Sacer.ui.applyTheme === 'function'
+        ? Sacer.ui.applyTheme(nextMode, nextHue)
+        : { mode: nextMode === 'light' ? 'light' : 'dark', hue: Number(nextHue) || 262 };
+
+      try {
+        localStorage.setItem('sacer_theme_mode', applied.mode);
+        localStorage.setItem('sacer_theme_hue', String(applied.hue));
+      } catch (_) {}
+
+      modeButtons.forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.themeMode === applied.mode);
+      });
+      if (hueSlider) hueSlider.value = String(applied.hue);
+      if (hueValEl) hueValEl.textContent = `${applied.hue}°`;
+      swatchButtons.forEach((btn) => {
+        btn.classList.toggle('active', Number(btn.dataset.swatchHue) === applied.hue);
+      });
+    };
+
+    modeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const current = getSavedTheme();
+        applyAndPersistTheme(btn.dataset.themeMode, current.hue);
+      });
+    });
+
+    if (hueSlider) {
+      hueSlider.addEventListener('input', () => {
+        const current = getSavedTheme();
+        applyAndPersistTheme(current.mode, hueSlider.value);
+      });
+    }
+
+    swatchButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const current = getSavedTheme();
+        applyAndPersistTheme(current.mode, btn.dataset.swatchHue);
+      });
+    });
+
+    // Circle Groups
+    const addGroupForm = container.querySelector('#settingsAddGroupForm');
+    const newGroupInput = container.querySelector('#settingsNewGroupInput');
+    if (addGroupForm && newGroupInput && typeof Sacer.db.saveGroups === 'function') {
+      addGroupForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = newGroupInput.value.trim();
+        if (!name) {
+          Sacer.utils.toast('Enter a group name');
+          newGroupInput.focus();
+          return;
+        }
+        const exists = groups.some((g) => g.toLowerCase() === name.toLowerCase());
+        if (exists) {
+          Sacer.utils.toast('Group already exists');
+          newGroupInput.focus();
+          return;
+        }
+        await Sacer.db.saveGroups([...groups, name]);
+        Sacer.utils.toast('Group added ✓');
+        await render(container);
+      });
+    }
+
+    const groupsListEl = container.querySelector('#settingsGroupsList');
+    if (groupsListEl && typeof Sacer.db.saveGroups === 'function') {
+      groupsListEl.addEventListener('click', async (e) => {
+        const delBtn = e.target.closest('[data-remove-group]');
+        if (!delBtn) return;
+        const targetGroup = delBtn.dataset.removeGroup;
+        if (groups.length <= 1) {
+          Sacer.utils.toast('Keep at least one group');
+          return;
+        }
+        const nextGroups = groups.filter((g) => g !== targetGroup);
+        await Sacer.db.saveGroups(nextGroups);
+        Sacer.utils.toast('Group removed');
+        await render(container);
+      });
+    }
 
     // Install button
     const installBtn = container.querySelector('#settingsInstallBtn');

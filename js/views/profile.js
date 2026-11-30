@@ -89,6 +89,17 @@
         margin-bottom: 2px;
       }
 
+      .profile-hero .profile-avatar-lg {
+        border-radius: 28px;
+        padding: 3px;
+      }
+
+      .profile-hero .profile-avatar-lg img,
+      .profile-hero .profile-avatar-lg .avatar-img,
+      .profile-hero .profile-avatar-lg .avatar-initials {
+        border-radius: 25px;
+      }
+
       .profile-avatar-lg[aria-busy="true"] {
         opacity: 0.65;
         pointer-events: none;
@@ -96,8 +107,8 @@
 
       .pf-avatar-cam {
         position: absolute;
-        right: 0;
-        bottom: 0;
+        right: -3px;
+        bottom: -3px;
         width: 28px;
         height: 28px;
         border-radius: 50%;
@@ -108,7 +119,7 @@
         align-items: center;
         justify-content: center;
         pointer-events: none;
-        box-shadow: 0 4px 12px rgba(4, 2, 12, 0.55);
+        box-shadow: 0 4px 12px rgba(4, 2, 12, 0.35);
       }
 
       .pf-name {
@@ -156,14 +167,63 @@
       .pf-badge-date.is-soon {
         background: rgba(232, 121, 249, 0.14);
         border-color: rgba(232, 121, 249, 0.34);
-        color: #f5d0fe;
+        color: var(--text, #f5d0fe);
       }
 
       .pf-badge-date.is-today {
-        background: linear-gradient(135deg, rgba(157, 107, 255, 0.34), rgba(232, 121, 249, 0.26));
-        border-color: rgba(232, 121, 249, 0.56);
+        background: linear-gradient(135deg, var(--accent, #9d6bff), var(--pink, #e879f9));
+        border-color: transparent;
         color: #ffffff;
-        box-shadow: 0 4px 14px rgba(232, 121, 249, 0.18);
+        box-shadow: 0 4px 14px rgba(232, 121, 249, 0.22);
+      }
+
+      .pf-phone-bar {
+        display: inline-flex;
+        align-items: stretch;
+        max-width: 100%;
+        margin-top: 4px;
+        border-radius: 999px;
+        background: var(--glass-soft, rgba(255, 255, 255, 0.05));
+        border: 1px solid var(--border-strong, rgba(196, 165, 255, 0.28));
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 18px rgba(4, 2, 12, 0.16);
+        overflow: hidden;
+      }
+
+      .pf-phone-action {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 8px 15px;
+        font-family: inherit;
+        font-size: 0.8rem;
+        font-weight: 650;
+        line-height: 1.2;
+        color: var(--text, #f5f3ff);
+        background: transparent;
+        border: none;
+        text-decoration: none;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+      }
+
+      .pf-phone-call {
+        color: var(--accent-bright, #b794ff);
+      }
+
+      .pf-phone-action:hover {
+        background: rgba(157, 107, 255, 0.14);
+      }
+
+      .pf-phone-action:active {
+        transform: scale(0.97);
+      }
+
+      .pf-phone-divider {
+        width: 1px;
+        align-self: stretch;
+        background: var(--border, rgba(196, 165, 255, 0.2));
       }
 
       .pf-bio-card {
@@ -190,15 +250,28 @@
         max-width: 100%;
       }
 
+      .pf-tab-pill {
+        white-space: nowrap;
+      }
+
+      .pf-tab-count {
+        opacity: 0.78;
+        font-weight: 600;
+      }
+
+      .pf-tab-pill.active .pf-tab-count {
+        opacity: 0.92;
+      }
+
       @media (max-width: 460px) {
         .pf-tab-grid {
-          gap: 5px;
-          padding: 6px;
+          gap: 4px;
+          padding: 6px 5px;
         }
         .pf-tab-grid .pf-tab-pill {
-          padding: 6px 7.5px;
-          font-size: 0.72rem;
-          gap: 4px;
+          padding: 5px 7px;
+          font-size: 0.7rem;
+          gap: 3px;
         }
       }
 
@@ -219,7 +292,8 @@
 
       .profile-avatar-lg:focus-visible,
       .pf-tab-pill:focus-visible,
-      .pf-back-btn:focus-visible {
+      .pf-back-btn:focus-visible,
+      .pf-phone-action:focus-visible {
         outline: 2px solid var(--accent-bright, #b794ff);
         outline-offset: 2px;
       }
@@ -333,7 +407,6 @@
         <div class="profile-badges">
           ${relation ? `<span class="pf-badge pf-badge-rel">${esc(relation)}</span>` : ''}
           <span class="pf-badge pf-badge-cat">${esc(category)}</span>
-          ${person.phone ? `<a href="tel:${esc(person.phone)}" class="pf-badge pf-badge-rel" style="text-decoration:none;" aria-label="Call ${esc(person.name)}">${icon('phone', 12)} ${esc(person.phone)}</a>` : ''}
         </div>
 
         ${(bdayPill || annivPill) ? `
@@ -344,9 +417,25 @@
         ` : ''}
 
         ${person.phone ? `
-          <div class="profile-badges" style="margin-top:6px;">
-            <button type="button" class="pf-badge" id="pfVcardBtn" style="border-color:rgba(157,107,255,0.4);background:rgba(157,107,255,0.12);color:var(--text);cursor:pointer;" aria-label="Save ${esc(person.name)} to phone contacts">
-              ${icon('download', 12)} Save to Contacts
+          <div class="pf-phone-bar" role="group" aria-label="Contact actions">
+            <a
+              href="tel:${esc(person.phone)}"
+              class="pf-phone-action pf-phone-call"
+              title="Call ${esc(person.phone)}"
+              aria-label="Call ${esc(person.name)} at ${esc(person.phone)}"
+            >
+              ${icon('phone', 14)}
+              <span>Call</span>
+            </a>
+            <span class="pf-phone-divider" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="pf-phone-action pf-phone-save"
+              id="pfVcardBtn"
+              aria-label="Save ${esc(person.name)} to contacts"
+            >
+              ${icon('download', 14)}
+              <span>Save Contact</span>
             </button>
           </div>
         ` : ''}
@@ -361,9 +450,35 @@
     `;
   }
 
-  function renderTabGridHtml(selectedTab) {
+  function getTabCount(person, tabId) {
+    if (!person) return null;
+    switch (tabId) {
+      case 'memories':
+        return Array.isArray(person.memories) ? person.memories.length : 0;
+      case 'likes':
+        return (Array.isArray(person.likes) ? person.likes.length : 0)
+          + (Array.isArray(person.dislikes) ? person.dislikes.length : 0);
+      case 'reactions':
+        return Array.isArray(person.reactions) ? person.reactions.length : 0;
+      case 'messages':
+        return Array.isArray(person.messages) ? person.messages.length : 0;
+      case 'numbers':
+        return Array.isArray(person.numbers) ? person.numbers.length : 0;
+      case 'gallery':
+        return Array.isArray(person.gallery) ? person.gallery.length : 0;
+      case 'notes':
+      default:
+        return null;
+    }
+  }
+
+  function renderTabGridHtml(selectedTab, person = currentPerson) {
     return TABS.map((tab) => {
       const isActive = tab.id === selectedTab;
+      const count = getTabCount(person, tab.id);
+      const countHtml = count !== null && count > 0
+        ? ` <span class="pf-tab-count">(${count})</span>`
+        : '';
       return `
         <button
           type="button"
@@ -372,8 +487,8 @@
           role="tab"
           aria-selected="${isActive ? 'true' : 'false'}"
         >
-          ${icon(tab.icon, 13)}
-          <span>${esc(tab.label)}</span>
+          ${icon(tab.icon, 12)}
+          <span>${esc(tab.label)}${countHtml}</span>
         </button>
       `;
     }).join('');
@@ -389,7 +504,8 @@
       vcardBtn.addEventListener('click', () => {
         try {
           const vcf = Sacer.utils.generateVCard(currentPerson);
-          Sacer.utils.downloadFile(`${currentPerson.name}.vcf`, vcf, 'text/vcard;charset=utf-8');
+          const safeName = (currentPerson.name || 'contact').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'contact';
+          Sacer.utils.downloadFile(`${safeName}.vcf`, vcf, 'text/vcard;charset=utf-8');
           Sacer.utils.toast('Contact file downloaded — tap it to save to Contacts');
         } catch (_) {
           Sacer.utils.toast('Could not generate contact file');
@@ -477,11 +593,7 @@
   function updateTabPills(overlay) {
     const grid = overlay?.querySelector('#profileTabGrid');
     if (!grid) return;
-    grid.querySelectorAll('[data-profile-tab]').forEach((btn) => {
-      const isActive = btn.dataset.profileTab === activeTab;
-      btn.classList.toggle('active', isActive);
-      btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-    });
+    grid.innerHTML = renderTabGridHtml(activeTab, currentPerson);
   }
 
   function wireShellEvents(overlay) {

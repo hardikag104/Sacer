@@ -8,6 +8,7 @@
   const STORES = ['people', 'reminders', 'meta'];
   const FALLBACK_STORAGE_KEY = 'sacerDB_fallback';
   const LEGACY_STORAGE_KEY = 'sacerData';
+  const DEFAULT_GROUPS = ['Friend', 'Family', 'Partner', 'Work', 'Other'];
 
   let idbInstance = null;
   let useFallback = false;
@@ -615,6 +616,36 @@
     return setMetaRaw(key, value);
   }
 
+  function normalizeGroupList(list) {
+    if (!Array.isArray(list)) return [];
+    const out = [];
+    const seen = new Set();
+    for (let i = 0; i < list.length; i++) {
+      const name = typeof list[i] === 'string' ? list[i].trim() : '';
+      if (!name) continue;
+      const key = name.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(name);
+    }
+    return out;
+  }
+
+  async function getGroups() {
+    await ensureInit();
+    const raw = await getMetaRaw('circleGroups', null);
+    const cleaned = normalizeGroupList(raw);
+    return cleaned.length > 0 ? cleaned : DEFAULT_GROUPS.slice();
+  }
+
+  async function saveGroups(list) {
+    await ensureInit();
+    const cleaned = normalizeGroupList(list);
+    const finalList = cleaned.length > 0 ? cleaned : DEFAULT_GROUPS.slice();
+    await setMetaRaw('circleGroups', finalList);
+    return finalList;
+  }
+
   async function exportAll() {
     await ensureInit();
     const [people, reminders] = await Promise.all([getAllPeople(), getAllReminders()]);
@@ -661,6 +692,68 @@
     const today = offsetLocalISO(0);
 
     const demoPeople = [
+      normalizePerson({
+        id: 'demo-meera',
+        name: 'Meera',
+        relation: 'Partner',
+        category: 'Partner',
+        birthday: offsetLocalISO(42, 2000),
+        anniversary: offsetLocalISO(5, 2022),
+        photo: null,
+        bio: 'Warm, fiercely thoughtful, and turns ordinary Sunday mornings into something worth remembering.',
+        memories: [
+          {
+            id: 'demo-mem-meera-1',
+            text: 'Walked along Marine Drive after an unexpected downpour sharing one umbrella and roasted corn.',
+            date: offsetLocalISO(-22),
+            mood: 'Warm',
+            photo: null
+          },
+          {
+            id: 'demo-mem-meera-2',
+            text: 'Left a tiny handwritten note tucked inside my laptop sleeve before my early flight.',
+            date: offsetLocalISO(-64),
+            mood: 'Milestone',
+            photo: null
+          }
+        ],
+        likes: [
+          { id: 'demo-like-meera-1', text: 'Lavender & Cream' },
+          { id: 'demo-like-meera-2', text: 'Pour-Over Coffee' },
+          { id: 'demo-like-meera-3', text: 'Jazz Vinyls' }
+        ],
+        dislikes: [
+          { id: 'demo-dislike-meera-1', text: 'Harsh overhead lights' },
+          { id: 'demo-dislike-meera-2', text: 'Rushed goodbyes' }
+        ],
+        reactions: [
+          {
+            id: 'demo-react-meera-1',
+            situation: 'Got caught in traffic and missed the dinner reservation',
+            reaction: 'Smiled, spotted a quiet corner bakery instead, and made it the best evening of the month.',
+            mood: 'Warm',
+            date: offsetLocalISO(-15)
+          }
+        ],
+        messages: [
+          {
+            id: 'demo-msg-meera-1',
+            text: 'Save some energy for tonight — I picked up the pastries you like.',
+            context: 'Afternoon check-in text',
+            date: offsetLocalISO(-3)
+          }
+        ],
+        numbers: [
+          { id: 'demo-num-meera-1', label: 'Money to Give', value: '₹1,200', note: 'Split concert cab & snacks', isCounter: false },
+          { id: 'demo-num-meera-2', label: 'Hoodie Size', value: 'S / Oversized M', note: 'Regular fit', isCounter: false },
+          { id: 'demo-num-meera-3', label: 'Ring Size', value: '6', note: 'Left ring finger', isCounter: false },
+          { id: 'demo-num-meera-4', label: 'Coffee Dates', value: '12', note: 'Favorite corner table', isCounter: true }
+        ],
+        gallery: [],
+        notes: 'Prefers Lavender & Cream tones for gifts and stationery. Loves slow bookstore afternoons.',
+        createdAt: now - 5000,
+        updatedAt: now
+      }),
       normalizePerson({
         id: 'demo-anmol',
         name: 'Anmol Sharma',
@@ -713,13 +806,14 @@
           }
         ],
         numbers: [
-          { id: 'demo-num-1', label: 'FIFA Wins', value: '14', note: 'Close rematch next weekend', isCounter: true },
-          { id: 'demo-num-2', label: 'Hoodie Size', value: 'M', note: 'Prefers relaxed fit', isCounter: false }
+          { id: 'demo-num-anmol-1', label: 'Owes Me', value: '₹850', note: 'Turf booking & cold drinks', isCounter: false },
+          { id: 'demo-num-anmol-2', label: 'Specs Eye No.', value: '-1.25 / -1.50', note: 'L / R cylindrical', isCounter: false },
+          { id: 'demo-num-1', label: 'FIFA Wins', value: '14', note: 'Close rematch next weekend', isCounter: true }
         ],
         gallery: [],
         notes: 'Prefers honest feedback over sugarcoating. Always orders extra ginger in tea.',
-        createdAt: now - 3000,
-        updatedAt: now
+        createdAt: now - 4000,
+        updatedAt: now - 500
       }),
       normalizePerson({
         id: 'demo-mom',
@@ -766,11 +860,13 @@
           }
         ],
         numbers: [
-          { id: 'demo-num-3', label: 'Reading Glasses', value: '+1.75', note: 'Round tortoise frame', isCounter: false }
+          { id: 'demo-num-3', label: 'Reading Glasses', value: '+1.75', note: 'Round tortoise frame', isCounter: false },
+          { id: 'demo-num-mom-2', label: 'Kurti Size', value: 'L', note: 'Cotton breathable fit', isCounter: false },
+          { id: 'demo-num-mom-3', label: 'Calls This Month', value: '18', note: 'Evening check-ins', isCounter: true }
         ],
         gallery: [],
         notes: 'Loves fresh mogra flowers and mild cardamom tea.',
-        createdAt: now - 2000,
+        createdAt: now - 3000,
         updatedAt: now - 1000
       }),
       normalizePerson({
@@ -818,10 +914,66 @@
           }
         ],
         numbers: [
-          { id: 'demo-num-4', label: 'Coffees She Owes Me', value: '3', note: 'Lost trivia bets', isCounter: true }
+          { id: 'demo-num-priya-1', label: 'Money to Give', value: '₹400', note: 'Shared mom gift', isCounter: false },
+          { id: 'demo-num-priya-2', label: 'Hoodie Size', value: 'L', note: 'Oversized fleece', isCounter: false },
+          { id: 'demo-num-4', label: 'Borrowed Hoodies', value: '4', note: 'Unreturned this winter', isCounter: true }
         ],
         gallery: [],
-        notes: 'Favorite color is soft lavender; wants an instant film album next.',
+        notes: 'Wants an instant film album next; always down for late-night garlic bread.',
+        createdAt: now - 2000,
+        updatedAt: now - 1500
+      }),
+      normalizePerson({
+        id: 'demo-rohan',
+        name: 'Rohan',
+        relation: 'Product Lead',
+        category: 'Work',
+        birthday: offsetLocalISO(65, 1995),
+        anniversary: '',
+        photo: null,
+        bio: 'Crisp communicator, shields the team from scope creep, and runs the tightest Friday demos.',
+        memories: [
+          {
+            id: 'demo-mem-rohan-1',
+            text: 'Stayed late with a whiteboard and black coffee to untangle the release blocker before launch day.',
+            date: offsetLocalISO(-19),
+            mood: 'Milestone',
+            photo: null
+          }
+        ],
+        likes: [
+          { id: 'demo-like-rohan-1', text: 'Black Americano' },
+          { id: 'demo-like-rohan-2', text: 'Clean Specs' },
+          { id: 'demo-like-rohan-3', text: 'Cycling' }
+        ],
+        dislikes: [
+          { id: 'demo-dislike-rohan-1', text: 'Meetings without agendas' },
+          { id: 'demo-dislike-rohan-2', text: 'Last-minute scope creep' }
+        ],
+        reactions: [
+          {
+            id: 'demo-react-rohan-1',
+            situation: 'Demo environment crashed five minutes before stakeholder review',
+            reaction: 'Switched smoothly to the backup recording and kept the entire room calm.',
+            mood: 'Calm',
+            date: offsetLocalISO(-12)
+          }
+        ],
+        messages: [
+          {
+            id: 'demo-msg-rohan-1',
+            text: 'Ship the clean version today; we can polish the edge cases in next sprint.',
+            context: 'Slack thread before v2 release',
+            date: offsetLocalISO(-4)
+          }
+        ],
+        numbers: [
+          { id: 'demo-num-rohan-1', label: 'Owes Me', value: '₹620', note: 'Team lunch UPI split', isCounter: false },
+          { id: 'demo-num-rohan-2', label: 'Desk Ext.', value: '#204', note: '4th floor bay', isCounter: false },
+          { id: 'demo-num-rohan-3', label: 'Sprints Shipped', value: '9', note: 'Zero rollbacks', isCounter: true }
+        ],
+        gallery: [],
+        notes: 'Prefers bulleted async updates over long calls. Coffee order: iced americano, no sugar.',
         createdAt: now - 1000,
         updatedAt: now - 2000
       })
@@ -853,6 +1005,19 @@
         completedDates: [],
         lastNotifiedDate: '',
         createdAt: now - 400
+      }),
+      normalizeReminder({
+        id: 'demo-rem-3',
+        personId: 'demo-meera',
+        title: 'Book anniversary dinner for Meera',
+        date: offsetLocalISO(2),
+        time: '20:00',
+        repeat: 'none',
+        note: 'Corner table with warm lighting and Lavender & Cream bouquet.',
+        done: false,
+        completedDates: [],
+        lastNotifiedDate: '',
+        createdAt: now - 300
       })
     ];
 
@@ -884,6 +1049,8 @@
     deleteReminder,
     getMeta,
     setMeta,
+    getGroups,
+    saveGroups,
     exportAll,
     importAll,
     seedDemoData,

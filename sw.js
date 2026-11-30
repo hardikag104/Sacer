@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sacer-v4';
+const CACHE_NAME = 'sacer-v5';
 
 const PRECACHE_URLS = [
   './',

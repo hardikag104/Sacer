@@ -205,6 +205,55 @@
         font-size: 0.76rem;
         color: var(--muted, #8474a8);
       }
+      .nn-presets {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 12px;
+      }
+      .nn-preset-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 6px 11px;
+        border-radius: 999px;
+        border: 1px solid var(--border, rgba(196, 165, 255, 0.14));
+        background: var(--glass-soft, rgba(255, 255, 255, 0.045));
+        color: var(--text-sec, #c4b5fd);
+        font: inherit;
+        font-size: 0.78rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+      }
+      .nn-preset-chip:hover {
+        border-color: var(--accent, #9d6bff);
+        color: var(--text, #f5f3ff);
+      }
+      .nn-preset-chip.active {
+        background: var(--accent-soft, rgba(157, 107, 255, 0.16));
+        border-color: var(--accent, #9d6bff);
+        color: var(--accent-bright, #b794ff);
+      }
+      .nn-preset-chip:active {
+        transform: scale(0.96);
+      }
+      .nn-note-read-card {
+        padding: 16px;
+      }
+      .nn-note-read-text {
+        font-size: 0.94rem;
+        line-height: 1.65;
+        color: var(--text, #f5f3ff);
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .nn-notes-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+      }
     `;
     document.head.appendChild(style);
   }
@@ -333,6 +382,14 @@
     `;
   }
 
+  const NUMBER_PRESETS = [
+    { id: 'money-to-give', title: 'Money to Give', label: 'Money to Give', value: '₹0', note: 'Amount to pay back', isCounter: false },
+    { id: 'owes-me', title: 'Owes Me', label: 'Owes Me', value: '₹0', note: 'Amount they owe me', isCounter: false },
+    { id: 'hoodie-size', title: 'Hoodie Size', label: 'Hoodie Size', value: 'L', note: 'Preferred fit', isCounter: false },
+    { id: 'specs-eye-no', title: 'Specs Eye No.', label: 'Specs Eye No.', value: '-1.5', note: 'L / R power', isCounter: false },
+    { id: 'live-counter', title: 'Live Counter', label: 'Hangouts', value: '0', note: 'Tap − / + to track', isCounter: true }
+  ];
+
   function openNumberSheet(person, container, ctx, existingItem = null) {
     if (!Sacer.ui || typeof Sacer.ui.openSheet !== 'function') return;
 
@@ -342,8 +399,20 @@
     const initialValue = existingItem ? String(existingItem.value ?? '') : '';
     const initialNote = existingItem ? (existingItem.note || '') : '';
 
+    const presetsHtml = !isEdit ? `
+      <div class="form-field">
+        <span class="form-label">Quick Presets</span>
+        <div class="nn-presets" id="numPresets">
+          ${NUMBER_PRESETS.map((p) => `
+            <button type="button" class="nn-preset-chip" data-preset-id="${esc(p.id)}">${esc(p.title)}</button>
+          `).join('')}
+        </div>
+      </div>
+    ` : '';
+
     const html = `
       <form id="numberEntryForm" novalidate>
+        ${presetsHtml}
         <div class="form-field">
           <label class="form-label" for="numLabelInput">Label</label>
           <input
@@ -412,8 +481,9 @@
         const valueInput = sheetBody.querySelector('#numValueInput');
         const noteInput = sheetBody.querySelector('#numNoteInput');
         const cancelBtn = sheetBody.querySelector('#numCancelBtn');
+        const presetsWrap = sheetBody.querySelector('#numPresets');
 
-        counterInput?.addEventListener('change', () => {
+        const syncCounterPlaceholder = () => {
           if (counterInput.checked) {
             if (!valueInput.value.trim()) {
               valueInput.value = '0';
@@ -422,6 +492,27 @@
           } else {
             valueInput.placeholder = 'e.g. 7, ₹500, 42-38';
           }
+        };
+
+        counterInput?.addEventListener('change', syncCounterPlaceholder);
+
+        presetsWrap?.addEventListener('click', (e) => {
+          const chip = e.target.closest('[data-preset-id]');
+          if (!chip) return;
+          const preset = NUMBER_PRESETS.find((p) => p.id === chip.dataset.presetId);
+          if (!preset) return;
+
+          presetsWrap.querySelectorAll('.nn-preset-chip').forEach((el) => {
+            el.classList.toggle('active', el === chip);
+          });
+
+          labelInput.value = preset.label;
+          valueInput.value = preset.value;
+          noteInput.value = preset.note;
+          counterInput.checked = Boolean(preset.isCounter);
+          syncCounterPlaceholder();
+          valueInput.focus();
+          valueInput.select?.();
         });
 
         cancelBtn?.addEventListener('click', () => Sacer.ui.closeSheet());
@@ -628,134 +719,127 @@
   }
 
   /* ─────────────────────────────────────────
-     TAB: FREE NOTES (DEBOUNCED AUTO-SAVE)
+     TAB: FREE NOTES (READ-FIRST UX)
      ───────────────────────────────────────── */
 
   function renderNotes(person, container) {
     if (!person || !container) return;
     ensureStyles();
 
-    const initialNotes = typeof person.notes === 'string' ? person.notes : '';
-
     const wrap = document.createElement('div');
     wrap.className = 'nn-tab-wrap notes-tab-wrap';
-    wrap.innerHTML = `
-      <div class="nn-notes-topbar">
-        <span class="nn-notes-count" data-notes-count></span>
-        <span class="save-status saved" data-save-status>Saved ✓</span>
-      </div>
-      <textarea
-        class="notes-editor"
-        data-notes-editor
-        rows="10"
-        placeholder="Write anything here — thoughts, small details to remember, promises, feelings…"
-        aria-label="Notes for ${esc(person.name || 'person')}"
-      ></textarea>
-      <div class="nn-notes-footer">
-        <span class="nn-notes-hint">Auto-saves while you write</span>
-        <button type="button" class="btn btn-primary btn-sm" data-action="save-notes">
-          ${getIcon('check', '✓')}
-          <span>Save Note</span>
-        </button>
-      </div>
-    `;
-
     container.innerHTML = '';
     container.appendChild(wrap);
 
-    const textarea = wrap.querySelector('[data-notes-editor]');
-    const countEl = wrap.querySelector('[data-notes-count]');
-    const statusEl = wrap.querySelector('[data-save-status]');
-    const saveBtn = wrap.querySelector('[data-action="save-notes"]');
+    let isEditing = false;
 
-    textarea.value = initialNotes;
+    const renderState = () => {
+      const savedNotes = typeof person.notes === 'string' ? person.notes : '';
+      const hasNotes = savedNotes.trim().length > 0;
 
-    let lastSavedText = initialNotes;
-    let saveSeq = 0;
-
-    const updateCount = () => {
-      if (!countEl.isConnected) return;
-      const len = textarea.value.length;
-      countEl.textContent = len === 1 ? '1 char' : `${len} chars`;
-    };
-
-    const updateStatus = (text, stateClass) => {
-      if (!statusEl.isConnected) return;
-      statusEl.textContent = text;
-      statusEl.className = `save-status${stateClass ? ' ' + stateClass : ''}`;
-    };
-
-    updateCount();
-    updateStatus('Saved ✓', 'saved');
-
-    const persistNotes = async ({ showToast = false } = {}) => {
-      if (typeof debouncedSave.cancel === 'function') {
-        debouncedSave.cancel();
-      }
-
-      const currentText = textarea.value;
-      person.notes = currentText;
-
-      if (currentText === lastSavedText) {
-        updateStatus('Saved ✓', 'saved');
-        if (showToast) toast('Note saved ✓');
-        return;
-      }
-
-      const mySeq = ++saveSeq;
-      updateStatus('Saving...', 'saving');
-
-      try {
-        await enqueueFieldSave(person, 'notes');
-        if (mySeq === saveSeq) {
-          lastSavedText = currentText;
-        }
-        if (textarea.value === lastSavedText) {
-          updateStatus('Saved ✓', 'saved');
+      if (!isEditing) {
+        if (hasNotes) {
+          wrap.innerHTML = `
+            <div class="nn-notes-topbar">
+              <span class="nn-notes-count">${savedNotes.length === 1 ? '1 char' : `${savedNotes.length} chars`}</span>
+              <button type="button" class="btn btn-ghost btn-sm" data-action="edit-notes">
+                ${getIcon('edit', 'Edit')}
+                <span>Edit Note</span>
+              </button>
+            </div>
+            <div class="glass-card nn-note-read-card">
+              <div class="nn-note-read-text">${esc(savedNotes)}</div>
+            </div>
+          `;
         } else {
-          updateStatus('Saving...', 'saving');
+          wrap.innerHTML = `
+            <div class="empty-state">
+              <div class="empty-icon">${getIcon('note', '📝')}</div>
+              <p class="empty-title">No notes yet</p>
+              <p class="empty-sub">Jot down thoughts, small details to remember, promises, or gift ideas.</p>
+              <button type="button" class="btn btn-primary btn-sm" data-action="edit-notes" style="margin-top:12px;">
+                ${getIcon('plus', '+')}
+                <span>+ Add Note</span>
+              </button>
+            </div>
+          `;
         }
-        if (showToast) toast('Note saved ✓');
-      } catch (err) {
-        console.error('Failed to auto-save notes:', err);
-        updateStatus('Save failed', 'error');
-        if (showToast) toast('Could not save note');
-      }
-    };
 
-    const debouncedSave = debounce(() => {
-      persistNotes({ showToast: false });
-    }, 500);
-
-    textarea.addEventListener('input', () => {
-      person.notes = textarea.value;
-      updateCount();
-      if (textarea.value !== lastSavedText) {
-        updateStatus('Saving...', 'saving');
-        debouncedSave();
-      } else {
-        updateStatus('Saved ✓', 'saved');
-      }
-    });
-
-    textarea.addEventListener('blur', () => {
-      persistNotes({ showToast: false });
-    });
-
-    saveBtn.addEventListener('click', () => {
-      persistNotes({ showToast: true });
-    });
-
-    const onVisibilityChange = () => {
-      if (!textarea.isConnected) {
-        document.removeEventListener('visibilitychange', onVisibilityChange);
+        wrap.querySelector('[data-action="edit-notes"]')?.addEventListener('click', () => {
+          isEditing = true;
+          renderState();
+        });
         return;
       }
-      if (document.visibilityState === 'hidden' && textarea.value !== lastSavedText) {
-        persistNotes({ showToast: false });
-      }
+
+      wrap.innerHTML = `
+        <div class="nn-notes-topbar">
+          <span class="nn-notes-count" data-notes-count></span>
+          <span class="nn-notes-hint">Editing note</span>
+        </div>
+        <textarea
+          class="notes-editor"
+          data-notes-editor
+          rows="10"
+          placeholder="Write anything here — thoughts, small details to remember, promises, feelings…"
+          aria-label="Notes for ${esc(person.name || 'person')}"
+        ></textarea>
+        <div class="nn-notes-actions">
+          <button type="button" class="btn btn-ghost btn-sm" data-action="cancel-notes">
+            <span>Cancel</span>
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" data-action="save-notes">
+            ${getIcon('check', '✓')}
+            <span>Save</span>
+          </button>
+        </div>
+      `;
+
+      const textarea = wrap.querySelector('[data-notes-editor]');
+      const countEl = wrap.querySelector('[data-notes-count]');
+      const cancelBtn = wrap.querySelector('[data-action="cancel-notes"]');
+      const saveBtn = wrap.querySelector('[data-action="save-notes"]');
+
+      textarea.value = savedNotes;
+
+      const updateCount = () => {
+        const len = textarea.value.length;
+        countEl.textContent = len === 1 ? '1 char' : `${len} chars`;
+      };
+      updateCount();
+
+      textarea.addEventListener('input', updateCount);
+
+      cancelBtn.addEventListener('click', () => {
+        isEditing = false;
+        renderState();
+      });
+
+      saveBtn.addEventListener('click', async () => {
+        const nextText = textarea.value;
+        saveBtn.disabled = true;
+        cancelBtn.disabled = true;
+        person.notes = nextText;
+
+        try {
+          await enqueueFieldSave(person, 'notes');
+          toast('Note saved ✓');
+          isEditing = false;
+          renderState();
+        } catch (err) {
+          console.error('Failed to save notes:', err);
+          person.notes = savedNotes;
+          saveBtn.disabled = false;
+          cancelBtn.disabled = false;
+          toast('Could not save note');
+        }
+      });
+
+      textarea.focus();
+      textarea.setSelectionRange(textarea.value.length, textarea.value.length);
     };
-    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    renderState();
   }
 
   Sacer.tabs.numbers = { render: renderNumbers };

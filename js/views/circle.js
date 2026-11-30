@@ -7,14 +7,15 @@
   window.Sacer = window.Sacer || {};
   Sacer.views = Sacer.views || {};
 
-  const CATEGORIES = ['All', 'Friend', 'Family', 'Partner', 'Work', 'Other'];
-  const PERSON_CATEGORIES = ['Friend', 'Family', 'Partner', 'Work', 'Other'];
+  const DEFAULT_GROUPS = ['Friend', 'Family', 'Partner', 'Work', 'Other'];
 
   let searchQuery = '';
   let activeCategory = 'All';
   let cachedPeople = [];
   let cachedReminders = [];
   let cachedUpcoming = [];
+  let cachedGroups = [...DEFAULT_GROUPS];
+  let isEditingGroups = false;
   let currentContainer = null;
   let renderSeq = 0;
 
@@ -54,12 +55,33 @@
     return `in ${daysLeft} days`;
   }
 
+  function getPersonNameForBanner(item) {
+    if (item.personName) return item.personName;
+    if (item.personId) {
+      const found = cachedPeople.find((p) => p.id === item.personId);
+      if (found && found.name) return found.name;
+    }
+    return '';
+  }
+
   function formatBannerItem(item) {
     const iconName =
       item.kind === 'birthday' ? 'cake' :
       item.kind === 'anniversary' ? 'ring' : 'bell';
     const timing = formatUrgencyText(item.daysLeft);
-    return { iconName, timing };
+    const personName = getPersonNameForBanner(item);
+
+    let headline = '';
+    if (item.kind === 'birthday') {
+      headline = personName ? `Birthday Soon · ${personName}` : 'Birthday Soon';
+    } else if (item.kind === 'anniversary') {
+      headline = personName ? `Anniversary Soon · ${personName}` : 'Anniversary Soon';
+    } else {
+      headline = String(item.title || 'Upcoming Reminder');
+    }
+
+    headline = headline.replace(/\bPartner\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+    return { iconName, headline, timing };
   }
 
   function getCardBadge(person) {
@@ -94,28 +116,39 @@
     return `<span class="bday-pill">${icon(iconName)}${esc(label)}</span>`;
   }
 
-  function getCardMetaText(person) {
-    const memoriesCount = Array.isArray(person.memories) ? person.memories.length : 0;
-    const notesCount =
-      (Array.isArray(person.likes) ? person.likes.length : 0) +
-      (Array.isArray(person.dislikes) ? person.dislikes.length : 0) +
-      (Array.isArray(person.reactions) ? person.reactions.length : 0) +
-      (Array.isArray(person.messages) ? person.messages.length : 0) +
-      (Array.isArray(person.numbers) ? person.numbers.length : 0) +
-      (Array.isArray(person.gallery) ? person.gallery.length : 0) +
-      (typeof person.notes === 'string' && person.notes.trim() ? 1 : 0);
+  async function loadGroups() {
+    try {
+      if (Sacer.db && typeof Sacer.db.getGroups === 'function') {
+        const groups = await Sacer.db.getGroups();
+        if (Array.isArray(groups)) {
+          cachedGroups = Array.from(new Set(groups.map((g) => String(g || '').trim()).filter(Boolean)));
+          return cachedGroups;
+        }
+      } else if (Sacer.db && typeof Sacer.db.getMeta === 'function') {
+        const groups = await Sacer.db.getMeta('groups', null);
+        if (Array.isArray(groups)) {
+          cachedGroups = Array.from(new Set(groups.map((g) => String(g || '').trim()).filter(Boolean)));
+          return cachedGroups;
+        }
+      }
+    } catch (_err) {
+      // fallback to defaults below
+    }
+    cachedGroups = [...DEFAULT_GROUPS];
+    return cachedGroups;
+  }
 
-    const parts = [];
-    if (memoriesCount > 0) {
-      parts.push(`${memoriesCount} ${memoriesCount === 1 ? 'memory' : 'memories'}`);
+  async function persistGroups(groups) {
+    const cleaned = Array.from(
+      new Set((Array.isArray(groups) ? groups : []).map((g) => String(g || '').trim()).filter(Boolean))
+    );
+    cachedGroups = cleaned;
+    if (Sacer.db && typeof Sacer.db.saveGroups === 'function') {
+      await Sacer.db.saveGroups(cleaned);
+    } else if (Sacer.db && typeof Sacer.db.setMeta === 'function') {
+      await Sacer.db.setMeta('groups', cleaned);
     }
-    if (notesCount > 0) {
-      parts.push(`${notesCount} ${notesCount === 1 ? 'note' : 'notes'}`);
-    }
-    if (parts.length === 0) {
-      return person.relation ? (person.category || 'Friend') : 'Tap to open';
-    }
-    return parts.join(' · ');
+    return cachedGroups;
   }
 
   function getFilteredPeople() {
@@ -217,11 +250,7 @@
           const clearBtn = currentContainer.querySelector('#circleSearchClear');
           if (input) input.value = '';
           if (clearBtn) clearBtn.hidden = true;
-          currentContainer.querySelectorAll('.filter-pills .pill').forEach((btn) => {
-            const isAll = btn.dataset.category === 'All';
-            btn.classList.toggle('active', isAll);
-            btn.setAttribute('aria-pressed', isAll ? 'true' : 'false');
-          });
+          renderPillsBar(currentContainer);
           renderGrid();
         });
       }
@@ -233,7 +262,6 @@
         ${filtered.map((p) => {
           const badge = getCardBadge(p);
           const subtitle = p.relation || p.category || 'Friend';
-          const meta = getCardMetaText(p);
           return `
             <div class="person-card" role="button" tabindex="0" data-person-id="${esc(p.id)}">
               ${badge}
@@ -242,7 +270,6 @@
               </div>
               <div class="person-name">${esc(p.name)}</div>
               <div class="person-relation">${esc(subtitle)}</div>
-              <div class="card-meta">${esc(meta)}</div>
             </div>
           `;
         }).join('')}
@@ -269,7 +296,7 @@
   function renderUpcomingBannerHtml() {
     if (!cachedUpcoming.length) return '';
     const top = cachedUpcoming[0];
-    const { iconName, timing } = formatBannerItem(top);
+    const { iconName, headline, timing } = formatBannerItem(top);
     const extraCount = cachedUpcoming.length - 1;
 
     return `
@@ -277,7 +304,7 @@
            data-person-id="${esc(top.personId || '')}">
         <div class="reminder-banner-icon">${icon(iconName)}</div>
         <div class="reminder-banner-text">
-          <span>${esc(top.title)}</span>
+          <span>${esc(headline)}</span>
           <span class="reminder-banner-when">— ${esc(timing)}</span>
         </div>
         ${extraCount > 0
@@ -287,20 +314,156 @@
     `;
   }
 
+  function buildFilterPillsHtml() {
+    const allActive = activeCategory === 'All';
+    const allPill = `
+      <button
+        type="button"
+        class="pill${allActive ? ' active' : ''}"
+        data-category="All"
+        aria-pressed="${allActive ? 'true' : 'false'}"
+      >All</button>
+    `;
+
+    const groupPills = cachedGroups.map((cat) => {
+      if (isEditingGroups) {
+        return `
+          <button
+            type="button"
+            class="pill"
+            data-remove-group="${esc(cat)}"
+            aria-label="Remove group ${esc(cat)}"
+          >${esc(cat)} ×</button>
+        `;
+      }
+      const active = cat === activeCategory;
+      return `
+        <button
+          type="button"
+          class="pill${active ? ' active' : ''}"
+          data-category="${esc(cat)}"
+          aria-pressed="${active ? 'true' : 'false'}"
+        >${esc(cat)}</button>
+      `;
+    }).join('');
+
+    const addPill = `
+      <button
+        type="button"
+        class="pill"
+        id="circleAddGroupPill"
+        data-action="add-group"
+        aria-label="Add custom group"
+      >+ Group</button>
+    `;
+
+    const editPill = `
+      <button
+        type="button"
+        class="pill${isEditingGroups ? ' active' : ''}"
+        id="circleEditGroupsPill"
+        data-action="edit-groups"
+        aria-pressed="${isEditingGroups ? 'true' : 'false'}"
+      >${isEditingGroups ? 'Done' : 'Edit'}</button>
+    `;
+
+    return `${allPill}${groupPills}${addPill}${editPill}`;
+  }
+
+  function renderPillsBar(container = currentContainer) {
+    if (!container) return;
+    const pillsBar = container.querySelector('.filter-pills');
+    if (pillsBar) {
+      pillsBar.innerHTML = buildFilterPillsHtml();
+    }
+  }
+
+  function openAddGroupSheet() {
+    if (!Sacer.ui || typeof Sacer.ui.openSheet !== 'function') return;
+
+    const html = `
+      <form id="addGroupForm" novalidate>
+        <div class="form-field">
+          <label class="form-label" for="newGroupNameInput">Group Name *</label>
+          <input
+            type="text"
+            id="newGroupNameInput"
+            class="form-control"
+            placeholder="e.g. College, Gym, Neighbors"
+            maxlength="30"
+            required
+          />
+        </div>
+        <div class="sheet-actions">
+          <button type="button" class="btn btn-ghost" id="addGroupCancelBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="addGroupSaveBtn">
+            ${icon('plus')}
+            <span>Add Group</span>
+          </button>
+        </div>
+      </form>
+    `;
+
+    Sacer.ui.openSheet(html, {
+      title: 'New Group',
+      onReady: (bodyEl) => {
+        const form = bodyEl.querySelector('#addGroupForm');
+        const input = bodyEl.querySelector('#newGroupNameInput');
+        const cancelBtn = bodyEl.querySelector('#addGroupCancelBtn');
+        const saveBtn = bodyEl.querySelector('#addGroupSaveBtn');
+
+        cancelBtn?.addEventListener('click', () => Sacer.ui.closeSheet());
+
+        form?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const name = (input?.value || '').trim();
+          if (!name) {
+            Sacer.utils?.toast?.('Please enter a group name');
+            input?.focus();
+            return;
+          }
+          const lower = name.toLowerCase();
+          if (lower === 'all' || cachedGroups.some((g) => g.toLowerCase() === lower)) {
+            Sacer.utils?.toast?.('That group already exists');
+            input?.focus();
+            return;
+          }
+
+          if (saveBtn) saveBtn.disabled = true;
+          try {
+            await persistGroups([...cachedGroups, name]);
+            Sacer.ui.closeSheet();
+            renderPillsBar(currentContainer);
+            Sacer.utils?.toast?.(`Group "${name}" added`);
+          } catch (_err) {
+            if (saveBtn) saveBtn.disabled = false;
+            Sacer.utils?.toast?.('Could not save group');
+          }
+        });
+
+        requestAnimationFrame(() => input?.focus());
+      },
+    });
+  }
+
   async function render(container) {
     if (!container) return;
     currentContainer = container;
     const seq = ++renderSeq;
 
-    const [people, reminders] = await Promise.all([
+    const [people, reminders, groups] = await Promise.all([
       Sacer.db.getAllPeople(),
       Sacer.db.getAllReminders(),
+      loadGroups(),
     ]);
 
     if (seq !== renderSeq) return;
 
     cachedPeople = Array.isArray(people) ? people : [];
     cachedReminders = Array.isArray(reminders) ? reminders : [];
+    if (activeCategory !== 'All' && !groups.includes(activeCategory)) {
+      activeCategory = 'All';
+    }
     cachedUpcoming =
       Sacer.views.reminders && typeof Sacer.views.reminders.getUpcomingItems === 'function'
         ? Sacer.views.reminders.getUpcomingItems(cachedPeople, cachedReminders, 14) || []
@@ -309,6 +472,7 @@
     if (cachedPeople.length === 0) {
       searchQuery = '';
       activeCategory = 'All';
+      isEditingGroups = false;
     }
 
     const controlsHtml = cachedPeople.length > 0
@@ -337,17 +501,7 @@
           </div>
 
           <div class="filter-pills no-scrollbar" role="tablist" aria-label="Filter by category">
-            ${CATEGORIES.map((cat) => {
-              const active = cat === activeCategory;
-              return `
-                <button
-                  type="button"
-                  class="pill${active ? ' active' : ''}"
-                  data-category="${esc(cat)}"
-                  aria-pressed="${active ? 'true' : 'false'}"
-                >${esc(cat)}</button>
-              `;
-            }).join('')}
+            ${buildFilterPillsHtml()}
           </div>
         </div>
       `
@@ -416,20 +570,55 @@
       });
     }
 
-    // Wire category pills (updates #circleGridWrap only)
+    // Wire category pills & group management (updates #circleGridWrap / pills only)
     const pillsBar = container.querySelector('.filter-pills');
     if (pillsBar) {
-      pillsBar.addEventListener('click', (e) => {
+      pillsBar.addEventListener('click', async (e) => {
+        const addBtn = e.target.closest('[data-action="add-group"]');
+        if (addBtn) {
+          openAddGroupSheet();
+          return;
+        }
+
+        const editBtn = e.target.closest('[data-action="edit-groups"]');
+        if (editBtn) {
+          isEditingGroups = !isEditingGroups;
+          renderPillsBar(container);
+          return;
+        }
+
+        const removePill = e.target.closest('.pill[data-remove-group]');
+        if (removePill) {
+          const groupName = removePill.dataset.removeGroup;
+          if (!groupName) return;
+          const confirmed = await Sacer.ui.confirmDialog({
+            title: 'Remove Group',
+            message: `Remove "${groupName}" from groups? People in this group will keep their profile.`,
+            confirmText: 'Remove',
+            danger: true,
+          });
+          if (!confirmed) return;
+          try {
+            const nextGroups = cachedGroups.filter((g) => g !== groupName);
+            await persistGroups(nextGroups);
+            if (activeCategory === groupName) {
+              activeCategory = 'All';
+            }
+            renderPillsBar(container);
+            renderGrid();
+            Sacer.utils?.toast?.(`Removed "${groupName}"`);
+          } catch (_err) {
+            Sacer.utils?.toast?.('Could not remove group');
+          }
+          return;
+        }
+
         const pill = e.target.closest('.pill[data-category]');
         if (!pill) return;
         const nextCat = pill.dataset.category || 'All';
         if (nextCat === activeCategory) return;
         activeCategory = nextCat;
-        pillsBar.querySelectorAll('.pill').forEach((btn) => {
-          const isActive = btn.dataset.category === activeCategory;
-          btn.classList.toggle('active', isActive);
-          btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-        });
+        renderPillsBar(container);
         renderGrid();
       });
     }
@@ -437,15 +626,20 @@
     renderGrid();
   }
 
-  function openAddPerson(existingPerson = null, opts = {}) {
+  async function openAddPerson(existingPerson = null, opts = {}) {
+    await loadGroups();
     const isEdit = Boolean(existingPerson && existingPerson.id);
     const title = isEdit ? 'Edit Profile' : 'Add to Circle';
 
+    const baseGroups = cachedGroups.length > 0 ? [...cachedGroups] : [...DEFAULT_GROUPS];
+    const existingCat = isEdit && existingPerson.category ? String(existingPerson.category).trim() : '';
+    const groupOptions = existingCat && !baseGroups.includes(existingCat)
+      ? [...baseGroups, existingCat]
+      : baseGroups;
+
     let currentPhoto = isEdit && isSafeImgSrc(existingPerson.photo) ? existingPerson.photo : '';
     const initialName = isEdit ? (existingPerson.name || '') : '';
-    const initialCat = isEdit && PERSON_CATEGORIES.includes(existingPerson.category)
-      ? existingPerson.category
-      : 'Friend';
+    const initialCat = existingCat || (groupOptions.includes('Friend') ? 'Friend' : groupOptions[0] || 'Friend');
 
     const html = `
       <form id="personForm" novalidate>
@@ -507,7 +701,7 @@
           <div class="form-field">
             <label class="form-label" for="personCategoryInput">Category</label>
             <select id="personCategoryInput" class="form-control">
-              ${PERSON_CATEGORIES.map((cat) => `
+              ${groupOptions.map((cat) => `
                 <option value="${esc(cat)}"${cat === initialCat ? ' selected' : ''}>${esc(cat)}</option>
               `).join('')}
             </select>
@@ -667,7 +861,7 @@
               ...base,
               name,
               relation: relationInput.value.trim(),
-              category: PERSON_CATEGORIES.includes(categoryInput.value) ? categoryInput.value : 'Friend',
+              category: groupOptions.includes(categoryInput.value) ? categoryInput.value : (categoryInput.value || initialCat),
               birthday: birthdayInput.value || '',
               anniversary: anniversaryInput.value || '',
               bio: bioInput.value.trim(),

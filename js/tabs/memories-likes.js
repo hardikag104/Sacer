@@ -15,10 +15,6 @@
     Random: 'background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border-color: rgba(148, 163, 184, 0.28);'
   };
 
-  let lastLikesPersonId = null;
-  let likesMode = 'like';
-  let refocusLikesInput = false;
-
   function esc(str) {
     if (Sacer.utils && typeof Sacer.utils.esc === 'function') {
       return Sacer.utils.esc(str);
@@ -178,6 +174,42 @@
       .ml-photo-actions { display: flex; gap: 8px; margin-top: 8px; }
       .ml-head-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
       .ml-date-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 0.78rem; color: var(--muted, #8474a8); }
+
+      .ml-timeline {
+        position: relative;
+        padding-left: 18px;
+      }
+      .ml-timeline::before {
+        content: '';
+        position: absolute;
+        left: 5px;
+        top: 10px;
+        bottom: 10px;
+        width: 2px;
+        border-radius: 999px;
+        background: linear-gradient(to bottom, rgba(157, 107, 255, 0.45), rgba(157, 107, 255, 0.08));
+      }
+      .ml-timeline-card {
+        position: relative;
+      }
+      .ml-timeline-card::before {
+        content: '';
+        position: absolute;
+        left: -17px;
+        top: 20px;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--accent-bright, #b794ff);
+        box-shadow: 0 0 0 3px rgba(157, 107, 255, 0.22);
+      }
+
+      .ml-tag-readonly {
+        padding: 7px 13px;
+        cursor: default;
+      }
+      .ml-tag-readonly:active { transform: none; }
+      .ml-sheet-section { margin-top: 14px; }
 
       .ml-likes-bar { padding: 12px; margin-bottom: 16px; }
       .ml-toggle-pill {
@@ -485,7 +517,7 @@
               : '';
 
             return `
-              <article class="entry-card" data-mem-id="${esc(memId)}" data-mem-idx="${entry.origIdx}">
+              <article class="entry-card ml-timeline-card" data-mem-id="${esc(memId)}" data-mem-idx="${entry.origIdx}">
                 <div class="entry-head">
                   ${moodBadge}
                   <div class="ml-head-actions">
@@ -504,7 +536,7 @@
           <button type="button" class="ml-dashed-btn" id="memAddBtn">
             ${icon('plus', 18)} <span>Log Memory</span>
           </button>
-          <div id="memoriesList">${listHtml}</div>
+          <div id="memoriesList" class="${sorted.length > 0 ? 'ml-timeline' : ''}">${listHtml}</div>
         </div>
       `;
 
@@ -572,108 +604,20 @@
     });
   }
 
-  function openEditTagSheet(person, kind, index, item, ctx, container) {
-    const currentText = getTagText(item);
-    let editKind = kind;
-
-    const html = `
-      <form id="editTagForm" novalidate>
-        <div class="form-field">
-          <label class="form-label">Category</label>
-          <div class="ml-toggle-pill" id="editTagKindToggle">
-            <button type="button" class="ml-seg-btn${editKind === 'likes' ? ' active' : ''}" data-kind="likes">
-              ${icon('thumbUp', 15)} Like
-            </button>
-            <button type="button" class="ml-seg-btn${editKind === 'dislikes' ? ' active' : ''}" data-kind="dislikes">
-              ${icon('thumbDown', 15)} Dislike
-            </button>
-          </div>
-        </div>
-        <div class="form-field">
-          <label class="form-label" for="editTagInput">Item</label>
-          <input type="text" id="editTagInput" class="form-control" value="${esc(currentText)}" />
-        </div>
-        <div class="row-2" style="margin-top: 16px;">
-          <button type="button" class="btn btn-ghost" id="editTagCancel">Cancel</button>
-          <button type="submit" class="btn btn-primary" id="editTagSave">Save</button>
-        </div>
-      </form>
-    `;
-
-    Sacer.ui.openSheet(html, {
-      title: 'Edit Preference',
-      onReady: function (bodyEl) {
-        const form = bodyEl.querySelector('#editTagForm');
-        const input = bodyEl.querySelector('#editTagInput');
-        const toggle = bodyEl.querySelector('#editTagKindToggle');
-        const cancelBtn = bodyEl.querySelector('#editTagCancel');
-
-        toggle.addEventListener('click', function (e) {
-          const btn = e.target.closest('[data-kind]');
-          if (!btn) return;
-          editKind = btn.getAttribute('data-kind');
-          toggle.querySelectorAll('[data-kind]').forEach(function (b) {
-            b.classList.toggle('active', b.getAttribute('data-kind') === editKind);
-          });
-        });
-
-        cancelBtn.addEventListener('click', function () {
-          Sacer.ui.closeSheet();
-        });
-
-        form.addEventListener('submit', async function (e) {
-          e.preventDefault();
-          const nextText = input.value.trim();
-          if (!nextText) {
-            toast('Enter a value first');
-            input.focus();
-            return;
-          }
-
-          ensureArrays(person);
-          const srcArr = person[kind];
-          const itemId = item && typeof item === 'object' ? item.id : '';
-          const realIdx = findItemIndex(srcArr, itemId, index);
-          if (realIdx === -1) {
-            Sacer.ui.closeSheet();
-            return;
-          }
-
-          const destArr = person[editKind];
-          const ignoreIdx = editKind === kind ? realIdx : -1;
-          if (hasDuplicateTag(destArr, nextText, ignoreIdx)) {
-            toast('Already in ' + (editKind === 'dislikes' ? 'Dislikes' : 'Likes'));
-            input.select();
-            return;
-          }
-
-          const updatedObj = { id: itemId || uid(), text: nextText };
-          if (editKind === kind) {
-            srcArr[realIdx] = updatedObj;
-          } else {
-            srcArr.splice(realIdx, 1);
-            destArr.push(updatedObj);
-          }
-
-          Sacer.ui.closeSheet();
-          await saveAndReload(person, ctx, Sacer.tabs.likes.render, container, 'Updated');
-        });
-
-        setTimeout(function () {
-          input.focus();
-          input.select();
-        }, 120);
-      }
-    });
+  function renderReadOnlyChipList(items, kind) {
+    const chipCls = kind === 'dislikes' ? 'dislike' : 'like';
+    return items.map(function (item) {
+      return '<span class="tag-chip ' + chipCls + ' ml-tag-readonly">' + esc(getTagText(item)) + '</span>';
+    }).join('');
   }
 
-  function renderChipList(items, kind) {
+  function renderEditableChipList(items, kind) {
+    const chipCls = kind === 'dislikes' ? 'dislike' : 'like';
     return items.map(function (item, idx) {
       const text = getTagText(item);
       const id = item && typeof item === 'object' && item.id ? item.id : '';
-      const chipCls = kind === 'dislikes' ? 'dislike' : 'like';
       return `
-        <span class="tag-chip ${chipCls}" data-edit-kind="${kind}" data-idx="${idx}" data-id="${esc(id)}" title="Tap to edit">
+        <span class="tag-chip ${chipCls}">
           <span>${esc(text)}</span>
           <button type="button" class="tag-remove" data-del-kind="${kind}" data-idx="${idx}" data-id="${esc(id)}" aria-label="Remove ${esc(text)}">
             ${icon('close', 13)}
@@ -683,16 +627,164 @@
     }).join('');
   }
 
+  function openLikesEditorSheet(person, ctx, container) {
+    ensureArrays(person);
+    let mode = 'like';
+    let dirty = false;
+
+    const html = `
+      <div id="likesSheetRoot">
+        <div class="ml-toggle-pill" id="likesSheetToggle">
+          <button type="button" class="ml-seg-btn active" data-mode="like">
+            ${icon('thumbUp', 15)} Like
+          </button>
+          <button type="button" class="ml-seg-btn" data-mode="dislike">
+            ${icon('thumbDown', 15)} Dislike
+          </button>
+        </div>
+
+        <form class="ml-likes-input-row" id="likesSheetForm" novalidate>
+          <input type="text" id="likesSheetInput" class="form-control" placeholder="e.g. Biryani, Cricket, Quiet mornings..." autocomplete="off" />
+          <button type="submit" class="btn btn-primary btn-sm" id="likesSheetAddBtn">Add</button>
+        </form>
+
+        <div id="likesSheetLists"></div>
+
+        <div style="margin-top: 18px;">
+          <button type="button" class="btn btn-primary" style="width: 100%;" id="likesSheetDoneBtn">Done</button>
+        </div>
+      </div>
+    `;
+
+    Sacer.ui.openSheet(html, {
+      title: 'Edit Likes & Dislikes',
+      onReady: function (bodyEl) {
+        const sheetRoot = bodyEl.querySelector('#likesSheetRoot');
+        const toggle = bodyEl.querySelector('#likesSheetToggle');
+        const form = bodyEl.querySelector('#likesSheetForm');
+        const input = bodyEl.querySelector('#likesSheetInput');
+        const addBtn = bodyEl.querySelector('#likesSheetAddBtn');
+        const listsEl = bodyEl.querySelector('#likesSheetLists');
+        const doneBtn = bodyEl.querySelector('#likesSheetDoneBtn');
+
+        function renderSheetLists() {
+          ensureArrays(person);
+          listsEl.innerHTML = `
+            <div class="ml-sheet-section">
+              <div class="ml-section-head">
+                ${icon('thumbUp', 15)}
+                <span>Likes</span>
+                <span class="ml-section-count">${person.likes.length}</span>
+              </div>
+              ${person.likes.length > 0
+                ? '<div class="tag-list">' + renderEditableChipList(person.likes, 'likes') + '</div>'
+                : '<div class="ml-muted-hint">No likes added yet.</div>'}
+            </div>
+
+            <div class="ml-sheet-section">
+              <div class="ml-section-head">
+                ${icon('thumbDown', 15)}
+                <span>Dislikes</span>
+                <span class="ml-section-count">${person.dislikes.length}</span>
+              </div>
+              ${person.dislikes.length > 0
+                ? '<div class="tag-list">' + renderEditableChipList(person.dislikes, 'dislikes') + '</div>'
+                : '<div class="ml-muted-hint">No dislikes added yet.</div>'}
+            </div>
+          `;
+        }
+
+        renderSheetLists();
+
+        toggle.addEventListener('click', function (e) {
+          const btn = e.target.closest('[data-mode]');
+          if (!btn) return;
+          mode = btn.getAttribute('data-mode') === 'dislike' ? 'dislike' : 'like';
+          toggle.querySelectorAll('[data-mode]').forEach(function (b) {
+            b.classList.toggle('active', b.getAttribute('data-mode') === mode);
+          });
+          input.focus();
+        });
+
+        let saving = false;
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (saving) return;
+          const val = input.value.trim();
+          if (!val) {
+            toast('Type something to add first');
+            input.focus();
+            return;
+          }
+
+          const targetKey = mode === 'dislike' ? 'dislikes' : 'likes';
+          if (hasDuplicateTag(person[targetKey], val, -1)) {
+            toast('Already in ' + (targetKey === 'dislikes' ? 'Dislikes' : 'Likes'));
+            input.select();
+            return;
+          }
+
+          saving = true;
+          addBtn.disabled = true;
+          try {
+            person[targetKey].push({ id: uid(), text: val });
+            await Sacer.db.savePerson(person);
+            dirty = true;
+            input.value = '';
+            renderSheetLists();
+            if (container) Sacer.tabs.likes.render(person, container, ctx);
+            toast('Added to ' + (targetKey === 'dislikes' ? 'Dislikes' : 'Likes'));
+          } catch (_err) {
+            toast('Could not save');
+          } finally {
+            saving = false;
+            addBtn.disabled = false;
+            input.focus();
+          }
+        });
+
+        sheetRoot.addEventListener('click', async function (e) {
+          const removeBtn = e.target.closest('[data-del-kind]');
+          if (!removeBtn || saving) return;
+          const kind = removeBtn.getAttribute('data-del-kind');
+          const arr = person[kind];
+          const realIdx = findItemIndex(arr, removeBtn.getAttribute('data-id'), Number(removeBtn.getAttribute('data-idx')));
+          if (realIdx === -1) return;
+
+          saving = true;
+          try {
+            const removedLabel = getTagText(arr[realIdx]);
+            arr.splice(realIdx, 1);
+            await Sacer.db.savePerson(person);
+            dirty = true;
+            renderSheetLists();
+            if (container) Sacer.tabs.likes.render(person, container, ctx);
+            toast('Removed "' + removedLabel + '"');
+          } catch (_err) {
+            toast('Could not remove');
+          } finally {
+            saving = false;
+          }
+        });
+
+        doneBtn.addEventListener('click', async function () {
+          Sacer.ui.closeSheet();
+          if (dirty && ctx && typeof ctx.reload === 'function') {
+            await ctx.reload();
+          }
+        });
+
+        setTimeout(function () {
+          if (input) input.focus();
+        }, 120);
+      }
+    });
+  }
+
   Sacer.tabs.likes = {
     render: function (person, container, ctx) {
       injectScopedStyles();
       ensureArrays(person);
-
-      if (person.id !== lastLikesPersonId) {
-        lastLikesPersonId = person.id || null;
-        likesMode = 'like';
-        refocusLikesInput = false;
-      }
 
       const hasLikes = person.likes.length > 0;
       const hasDislikes = person.dislikes.length > 0;
@@ -704,7 +796,7 @@
           <div class="empty-state">
             <div class="empty-icon">${icon('heart', 24)}</div>
             <div class="empty-title">No likes or dislikes yet</div>
-            <p class="empty-sub">Note ${esc(firstName)}'s favorite foods, music, habits, or pet peeves above.</p>
+            <p class="empty-sub">Tap "Edit Likes / Dislikes" above to note ${esc(firstName)}'s favorite foods, music, habits, or pet peeves.</p>
           </div>
         `
         : `
@@ -715,7 +807,7 @@
               <span class="ml-section-count">${person.likes.length}</span>
             </div>
             ${hasLikes
-              ? '<div class="tag-list">' + renderChipList(person.likes, 'likes') + '</div>'
+              ? '<div class="tag-list">' + renderReadOnlyChipList(person.likes, 'likes') + '</div>'
               : '<div class="ml-muted-hint">No likes added yet.</div>'}
           </section>
 
@@ -726,111 +818,23 @@
               <span class="ml-section-count">${person.dislikes.length}</span>
             </div>
             ${hasDislikes
-              ? '<div class="tag-list">' + renderChipList(person.dislikes, 'dislikes') + '</div>'
+              ? '<div class="tag-list">' + renderReadOnlyChipList(person.dislikes, 'dislikes') + '</div>'
               : '<div class="ml-muted-hint">No dislikes added yet.</div>'}
           </section>
         `;
 
       container.innerHTML = `
         <div class="ml-tab-root">
-          <div class="glass-card ml-likes-bar">
-            <div class="ml-toggle-pill" id="likesModeToggle">
-              <button type="button" class="ml-seg-btn${likesMode === 'like' ? ' active' : ''}" data-mode="like">
-                ${icon('thumbUp', 15)} Like
-              </button>
-              <button type="button" class="ml-seg-btn${likesMode === 'dislike' ? ' active' : ''}" data-mode="dislike">
-                ${icon('thumbDown', 15)} Dislike
-              </button>
-            </div>
-            <form class="ml-likes-input-row" id="likesQuickForm" novalidate>
-              <input type="text" id="likesQuickInput" class="form-control" placeholder="e.g. Biryani, Cricket, Quiet mornings..." autocomplete="off" />
-              <button type="submit" class="btn btn-primary btn-sm" id="likesQuickAddBtn">Add</button>
-            </form>
-          </div>
+          <button type="button" class="ml-dashed-btn" id="likesEditSheetBtn">
+            ${icon('edit', 17)} <span>Edit Likes / Dislikes</span>
+          </button>
           ${sectionsHtml}
         </div>
       `;
 
-      const root = container.querySelector('.ml-tab-root');
-      const modeToggle = root.querySelector('#likesModeToggle');
-      const quickForm = root.querySelector('#likesQuickForm');
-      const quickInput = root.querySelector('#likesQuickInput');
-      const quickAddBtn = root.querySelector('#likesQuickAddBtn');
-
-      if (refocusLikesInput && quickInput) {
-        refocusLikesInput = false;
-        quickInput.focus();
-      }
-
-      modeToggle.addEventListener('click', function (e) {
-        const btn = e.target.closest('[data-mode]');
-        if (!btn) return;
-        likesMode = btn.getAttribute('data-mode') === 'dislike' ? 'dislike' : 'like';
-        modeToggle.querySelectorAll('[data-mode]').forEach(function (b) {
-          b.classList.toggle('active', b.getAttribute('data-mode') === likesMode);
-        });
-        quickInput.focus();
-      });
-
-      let adding = false;
-      quickForm.addEventListener('submit', async function (e) {
-        e.preventDefault();
-        if (adding) return;
-        const val = quickInput.value.trim();
-        if (!val) {
-          toast('Type something to add first');
-          quickInput.focus();
-          return;
-        }
-
-        const targetKey = likesMode === 'dislike' ? 'dislikes' : 'likes';
-        if (hasDuplicateTag(person[targetKey], val, -1)) {
-          toast('Already in ' + (targetKey === 'dislikes' ? 'Dislikes' : 'Likes'));
-          quickInput.select();
-          return;
-        }
-
-        adding = true;
-        quickAddBtn.disabled = true;
-        try {
-          person[targetKey].push({ id: uid(), text: val });
-          refocusLikesInput = true;
-          await saveAndReload(
-            person,
-            ctx,
-            Sacer.tabs.likes.render,
-            container,
-            'Added to ' + (targetKey === 'dislikes' ? 'Dislikes' : 'Likes')
-          );
-        } catch (_err) {
-          adding = false;
-          quickAddBtn.disabled = false;
-          toast('Could not save');
-        }
-      });
-
-      root.addEventListener('click', async function (e) {
-        const removeBtn = e.target.closest('[data-del-kind]');
-        if (removeBtn) {
-          e.stopPropagation();
-          const kind = removeBtn.getAttribute('data-del-kind');
-          const arr = person[kind];
-          const realIdx = findItemIndex(arr, removeBtn.getAttribute('data-id'), Number(removeBtn.getAttribute('data-idx')));
-          if (realIdx === -1) return;
-          const removedLabel = getTagText(arr[realIdx]);
-          arr.splice(realIdx, 1);
-          await saveAndReload(person, ctx, Sacer.tabs.likes.render, container, 'Removed "' + removedLabel + '"');
-          return;
-        }
-
-        const chip = e.target.closest('[data-edit-kind]');
-        if (chip) {
-          const kind = chip.getAttribute('data-edit-kind');
-          const arr = person[kind];
-          const realIdx = findItemIndex(arr, chip.getAttribute('data-id'), Number(chip.getAttribute('data-idx')));
-          if (realIdx === -1) return;
-          openEditTagSheet(person, kind, realIdx, arr[realIdx], ctx, container);
-        }
+      const editBtn = container.querySelector('#likesEditSheetBtn');
+      editBtn.addEventListener('click', function () {
+        openLikesEditorSheet(person, ctx, container);
       });
     }
   };

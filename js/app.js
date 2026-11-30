@@ -483,6 +483,26 @@
       }, 260);
     },
 
+    applyTheme(mode, hue) {
+      const safeMode = mode === 'light' ? 'light' : 'dark';
+      const parsedHue = Number(hue);
+      const safeHue = Number.isFinite(parsedHue)
+        ? Math.max(0, Math.min(360, Math.round(parsedHue)))
+        : 262;
+
+      const isLight = safeMode === 'light';
+      document.documentElement?.classList?.toggle('theme-light', isLight);
+      document.body?.classList?.toggle('theme-light', isLight);
+      document.documentElement?.style?.setProperty('--sacer-hue', String(safeHue));
+
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', isLight ? '#f6f4fb' : '#080612');
+      }
+
+      return { mode: safeMode, hue: safeHue };
+    },
+
     syncTopbarAction
   };
 
@@ -1073,7 +1093,20 @@
     }
   }
 
+  function applySavedTheme() {
+    try {
+      const mode = localStorage.getItem('sacer_theme_mode') || 'dark';
+      const hue = localStorage.getItem('sacer_theme_hue') ?? '262';
+      ui.applyTheme(mode, hue);
+    } catch (_) {
+      ui.applyTheme('dark', 262);
+    }
+  }
+
+  applySavedTheme();
+
   document.addEventListener('DOMContentLoaded', async () => {
+    applySavedTheme();
     hydrateChromeIcons();
     setupSheetInteractions();
     setupGlobalListeners();

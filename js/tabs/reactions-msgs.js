@@ -92,7 +92,7 @@
         transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s var(--spring, ease);
       }
       .rx-add-btn:hover {
-        background: rgba(157, 107, 255, 0.11);
+        background: var(--accent-soft, rgba(157, 107, 255, 0.14));
         border-color: var(--accent, #9d6bff);
       }
       .rx-add-btn:active {
@@ -145,9 +145,29 @@
         white-space: pre-wrap;
         word-break: break-word;
       }
+      .rx-flow-connector {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
       .rx-divider {
+        flex: 1;
         height: 1px;
-        background: linear-gradient(90deg, rgba(196, 165, 255, 0.18), rgba(196, 165, 255, 0.04));
+        background: linear-gradient(90deg, var(--border-strong, rgba(196, 165, 255, 0.22)), var(--border, rgba(196, 165, 255, 0.06)));
+      }
+      .rx-flow-arrow {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        font-size: 0.7rem;
+        font-weight: 700;
+        color: var(--accent-bright, #b794ff);
+        background: var(--accent-soft, rgba(157, 107, 255, 0.14));
+        border: 1px solid var(--border, rgba(196, 165, 255, 0.18));
+        flex-shrink: 0;
       }
       .rx-reaction-text {
         font-size: 0.9rem;
@@ -254,10 +274,10 @@
       .msg-quote-block {
         margin: 0;
         position: relative;
-        padding: 5px 6px 5px 14px;
+        padding: 6px 8px 6px 14px;
         border-left: 3px solid var(--accent, #9d6bff);
         border-radius: 2px;
-        background: linear-gradient(90deg, rgba(157, 107, 255, 0.09), transparent 85%);
+        background: linear-gradient(90deg, var(--accent-soft, rgba(157, 107, 255, 0.12)), transparent 85%);
       }
       .msg-quote-text {
         margin: 0;
@@ -613,7 +633,10 @@
           <div class="rx-situation-text">${esc(item.situation)}</div>
         </div>
 
-        <div class="rx-divider" aria-hidden="true"></div>
+        <div class="rx-flow-connector" aria-hidden="true">
+          <span class="rx-flow-arrow">&darr;</span>
+          <div class="rx-divider"></div>
+        </div>
 
         <div>
           <div class="rx-part-label rx-part-label--reaction">Their Reaction</div>
@@ -656,7 +679,7 @@
         <div class="rx-tab-wrap">
           <button type="button" class="rx-add-btn" id="rxAddBtn">
             ${getIcon('plus')}
-            <span>Log a Reaction</span>
+            <span>Add Reaction</span>
           </button>
 
           ${showFilterBar ? `
@@ -940,7 +963,7 @@
         <div class="msg-tab-wrap">
           <button type="button" class="rx-add-btn" id="msgAddBtn">
             ${getIcon('plus')}
-            <span>Save Message / Quote</span>
+            <span>Save Quote</span>
           </button>
 
           ${showSearch ? renderSearchBarHtml('msg', 'Search quotes or context...', filterState.msgQuery) : ''}
